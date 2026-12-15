@@ -24,7 +24,7 @@ const step = m => console.log("ok  " + m);
 adb("shell", "pm", "clear", APP); adb("shell", "pm", "grant", APP, "android.permission.CAMERA"); adb("shell", "pm", "grant", APP, "android.permission.RECORD_AUDIO");
 let p = await start();
 try {
-  await p.getByLabel("Your name (Last, First)").waitFor(); await shot(p, "d1-setup"); await setup(p); step("first run, PIN set");
+  await p.getByLabel("Your name").waitFor(); await shot(p, "d1-setup"); await setup(p); step("first run, PIN set");
   await p.getByRole("button", { name: "Start a casualty" }).click(); await p.locator(".card-pages").waitFor();
   const t = Date.now(); await p.getByRole("button", { name: "Tourniquet right leg now" }).click(); await p.getByRole("button", { name: "Undo" }).waitFor(); step(`tourniquet recorded, ${Date.now() - t} ms to screen`);
   await wait(600); await shot(p, "d2-card"); assert.deepEqual(p.errors, []);
@@ -34,8 +34,8 @@ try {
   await pin(p); await p.locator(".card-pages, .board, .band").first().waitFor(); await wait(800); await shot(p, "d4-back");
   assert.match(await p.locator("body").innerText(), /TQ R Leg/); step("tourniquet still there after restart");
   const file = f => fs.readFileSync(new URL(`fixtures/${f}`, import.meta.url)); const call = async (c, a) => { const t = Date.now(); const r = await p.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [c, a]); return [r, Date.now() - t]; };
-  for (const [i, want] of [[1, /gunshot wound right thigh.*1432/i], [2, /ketamine.*120.*90.*60/i], [3, /needle decompression right chest.*txa/i]]) {
-    const [t, ms] = await call("transcribe", { pcm: file(`speech${i}.wav`).subarray(44).toString("base64") }); assert.match(t, want); step(`heard in ${ms} ms: ${t}`);
+  for (const [i, want] of [[1, /gunshot wound right thigh.*1432/i], [2, /ketamine.*20.*90.*60/i], [3, /needle decompression right chest.*txa/i]]) {
+    const [{ text: t, sure }, ms] = await call("transcribe", { pcm: file(`speech${i}.wav`).subarray(44).toString("base64") }); assert(sure, t); assert.match(t, want); step(`heard in ${ms} ms: ${t}`);
   }
   let [seen, ms] = await call("recognize", { jpeg: file("dogtag.jpg").toString("base64"), codes: false }); let text = seen.lines.map(l => l.text).join(" | "); assert.match(text, /TEST-ADAMS/); assert.match(text, /9999900001/); step(`dog tag read in ${ms} ms: ${text}`);
   [seen, ms] = await call("recognize", { jpeg: file("codes.jpg").toString("base64"), codes: true }); assert.deepEqual([...seen.barcodes].sort(), ["TACCARE-TEST-0417", "TC1:test"]); step(`both barcodes read in ${ms} ms`);

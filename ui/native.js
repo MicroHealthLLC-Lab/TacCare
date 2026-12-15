@@ -60,9 +60,24 @@ export async function file_b64(file) {
   return btoa(s);
 }
 
+// On Android the phone records (see Ear.kt); here we only ask for leave and watch the level.
+let native = null, loud = 0, top = 0;
+// When sound was last near the level of this speaker's voice.
+function hear(l) { top = Math.max(top * 0.995, l); if (l > Math.max(0.01, top * 0.12)) loud = Date.now(); }
+async function mic_native(level) {
+  if (!window.__TAURI__ || !/Android/.test(navigator.userAgent)) return false;
+  try { await window.__TAURI__.core.invoke("mic_start"); } catch (_) {
+    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
+    await window.__TAURI__.core.invoke("mic_start");
+  }
+  native = setInterval(async () => { const l = await window.__TAURI__.core.invoke("mic_level"); if (native) { hear(l); level(l); } }, 80);
+  return true;
+}
 export async function mic_start(level) {
   mic_cancel();
-  const s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+  loud = top = 0;
+  if (await mic_native(level)) return;
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
   const ctx = new AudioContext({ sampleRate: 16000 });
   const me = { s, ctx, parts: [], n: 0 };
   audio = me;
@@ -70,7 +85,7 @@ export async function mic_start(level) {
   const take = f => {
     me.parts.push(f); me.n += f.length;
     let p = 0; for (let i = 0; i < f.length; i += 4) p = Math.max(p, Math.abs(f[i]));
-    if (me.parts.length % 8 === 0) level(p);
+    hear(p); if (me.parts.length % 8 === 0) level(p);
   };
   try {
     await ctx.audioWorklet.addModule("/tap.js");
@@ -84,6 +99,7 @@ export async function mic_start(level) {
   }
 }
 export function mic_cancel() {
+  if (native) { clearInterval(native); native = null; window.__TAURI__.core.invoke("mic_stop", { keep: false }); }
   if (!audio) return null;
   const a = audio; audio = null;
   a.s.getTracks().forEach(t => t.stop());
@@ -91,7 +107,10 @@ export function mic_cancel() {
   return a;
 }
 // 16-bit mono PCM at 16 kHz, base64.
-export function mic_stop() {
+export async function mic_stop() {
+  // Thumbs lift before the last word is out. Wait for the voice to stop, 0.7 s at most.
+  for (const t0 = Date.now(); Date.now() - t0 < 180 || (Date.now() - loud < 250 && Date.now() - t0 < 700);) await new Promise(r => setTimeout(r, 40));
+  if (native) { clearInterval(native); native = null; return window.__TAURI__.core.invoke("mic_stop", { keep: true }); }
   const a = mic_cancel();
   if (!a) return "";
   const rate = a.ctx.sampleRate || 16000, all = new Float32Array(a.n);
@@ -107,4 +126,8 @@ export function save_file(name, mime, b64) {
   const a = document.createElement("a");
   a.href = `data:${mime};base64,${b64}`; a.download = name; a.click();
 }
-export function set_theme(t) { document.documentElement.dataset.theme = t; }
+// "auto" follows the phone, and changes with it.
+const dark = matchMedia("(prefers-color-scheme: dark)"); let theme = "auto";
+const paint = () => { document.documentElement.dataset.theme = theme === "auto" ? (dark.matches ? "night" : "day") : theme; };
+dark.addEventListener("change", paint); paint();
+export function set_theme(t) { theme = t; paint(); }

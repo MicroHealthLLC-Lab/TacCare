@@ -34,7 +34,8 @@ struct Data {
 #[serde(default)]
 pub struct Info {
     pub ram_mb: u32,
-    pub bio: bool,
+    /// "ready", "none", "weak", "denied", "busy" or "no"
+    pub bio: String,
     pub wifi: bool,
     pub online: bool,
     /// 0 to 1, or negative when unknown.
@@ -80,6 +81,9 @@ impl<R: Runtime> Phone<R> {
     }
     /// Shows the face or fingerprint prompt. Blocks until answered: never call on the
     /// main thread.
+    pub fn bio_enroll(&self) -> Result<(), Fail> {
+        self.call::<Value>("bioEnroll", json!({})).map(|_| ())
+    }
     pub fn bio_open(&self, d: &[u8]) -> Result<Vec<u8>, Fail> {
         self.bytes("bioOpen", d)
     }
@@ -117,6 +121,16 @@ impl<R: Runtime> Phone<R> {
         let _ = self.call::<Value>("onLowMemory", json!({"handler": handler}));
     }
 
+    /// Err("permission") means the person has not been asked yet.
+    pub fn mic_start(&self) -> Result<(), Fail> {
+        self.call::<Value>("micStart", json!({})).map(|_| ())
+    }
+    pub fn mic_level(&self) -> f64 {
+        self.call::<Value>("micLevel", json!({})).ok().and_then(|v| v["level"].as_f64()).unwrap_or(0.0)
+    }
+    pub fn mic_stop(&self, keep: bool) -> Result<String, Fail> {
+        self.call::<Value>("micStop", json!({"keep": keep})).map(|v| v["data"].as_str().unwrap_or("").to_string())
+    }
     pub fn vision_load(&self, path: &str) -> Result<(), Fail> {
         self.call::<Value>("visionLoad", json!({"path": path})).map(|_| ())
     }

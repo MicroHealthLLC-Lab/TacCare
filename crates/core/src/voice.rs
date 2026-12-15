@@ -15,9 +15,19 @@ pub struct Item {
     pub body: Body,
     /// Spoken clock time, HHMM.
     pub hhmm: Option<u16>,
+    /// "Ten minutes ago", in minutes.
+    #[serde(default)]
+    pub ago: Option<u32>,
     pub need: Option<Need>,
     pub warn: Option<String>,
     pub heard: String,
+}
+
+impl Item {
+    /// When it happened, if a time was said. `offset_min` is the phone's offset from UTC.
+    pub fn at(&self, now: Ms, offset_min: i32) -> Option<Ms> {
+        self.hhmm.map(|h| crate::timers::resolve_hhmm(h, now, offset_min)).or(self.ago.map(|m| now - i64::from(m) * 60_000))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -35,7 +45,7 @@ pub enum Command {
 }
 
 /// Bias text for the speech model. It leans Whisper toward these spellings.
-pub const PROMPT: &str = "TCCC card. Tourniquet right leg 1432. Gunshot wound left thigh. Needle decompression right chest. Chest seal. Ketamine 50 IN. TXA 2 grams IV. Pulse 120, BP 90 over 60, resp 24, sats 94, AVPU voice. Junctional. Cric. NPA. Combat Gauze. Ceftriaxone. NKDA. Urgent.";
+pub const PROMPT: &str = "Glossary: tourniquet, GSW, gunshot wound, amputation, IED blast, shrapnel, chest seal, needle decompression, nasal airway, NPA, packed, splinted, whole blood, ketamine, TXA, mg, IV, IM, pulse, respirations, allergy, evacuation.";
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
@@ -264,6 +274,7 @@ enum Key {
     AvpuWord,
     Nkda,
     AllergicTo,
+    Allergy(&'static str),
     BloodType,
     InjuryTime,
     Tbi,
@@ -278,13 +289,13 @@ const VOCAB: &[(&str, Key)] = &[
     ("tourniquet removed", Key::TqAct(TqAction::Removed)), ("removed tourniquet", Key::TqAct(TqAction::Removed)), ("tourniquet off", Key::TqAct(TqAction::Removed)),
     ("tourniquet reassessed", Key::TqAct(TqAction::Reassessed)), ("reassessed tourniquet", Key::TqAct(TqAction::Reassessed)), ("tourniquet reapplied", Key::TqAct(TqAction::Reapplied)),
     ("tourniquet", Key::Tq), ("tourniquets", Key::Tq), ("turn a kit", Key::Tq), ("turn the kit", Key::Tq), ("turnkit", Key::Tq), ("turniquet", Key::Tq), ("tornicate", Key::Tq), ("tourniket", Key::Tq), ("tq", Key::Tq), ("t q", Key::Tq),
-    ("gunshot wound", Key::Mech(Mechanism::Gsw)), ("gun shot wound", Key::Mech(Mechanism::Gsw)), ("gunshot", Key::Mech(Mechanism::Gsw)), ("gsw", Key::Mech(Mechanism::Gsw)), ("g s w", Key::Mech(Mechanism::Gsw)), ("shot", Key::Mech(Mechanism::Gsw)),
+    ("gunshot wound", Key::Mech(Mechanism::Gsw)), ("gun shot wound", Key::Mech(Mechanism::Gsw)), ("shot wound", Key::Mech(Mechanism::Gsw)), ("and shot wound", Key::Mech(Mechanism::Gsw)), ("gunshot", Key::Mech(Mechanism::Gsw)), ("gsw", Key::Mech(Mechanism::Gsw)), ("g s w", Key::Mech(Mechanism::Gsw)), ("shot", Key::Mech(Mechanism::Gsw)),
     ("improvised explosive", Key::Mech(Mechanism::Ied)), ("ied", Key::Mech(Mechanism::Ied)), ("i e d", Key::Mech(Mechanism::Ied)), ("grenade", Key::Mech(Mechanism::Grenade)), ("rocket propelled grenade", Key::Mech(Mechanism::Rpg)), ("rpg", Key::Mech(Mechanism::Rpg)), ("r p g", Key::Mech(Mechanism::Rpg)),
     ("artillery", Key::Mech(Mechanism::Artillery)), ("mortar", Key::Mech(Mechanism::Artillery)), ("land mine", Key::Mech(Mechanism::Landmine)), ("landmine", Key::Mech(Mechanism::Landmine)), ("blunt", Key::Mech(Mechanism::Blunt)), ("fall", Key::Mech(Mechanism::Fall)), ("fell", Key::Mech(Mechanism::Fall)),
     ("motor vehicle", Key::Mech(Mechanism::Mvc)), ("mvc", Key::Mech(Mechanism::Mvc)), ("vehicle rollover", Key::Mech(Mechanism::Mvc)), ("rollover", Key::Mech(Mechanism::Mvc)), ("crash", Key::Mech(Mechanism::Mvc)),
     ("burns", Key::BurnK), ("burn", Key::BurnK), ("burned", Key::BurnK),
     ("traumatic amputation", Key::Wound("Amputation")), ("amputation", Key::Wound("Amputation")), ("amputated", Key::Wound("Amputation")), ("shrapnel", Key::Wound("Fragment wound")), ("fragment wound", Key::Wound("Fragment wound")), ("frag wound", Key::Wound("Fragment wound")), ("laceration", Key::Wound("Laceration")),
-    ("stab wound", Key::Wound("Stab wound")), ("puncture", Key::Wound("Puncture")), ("open fracture", Key::Wound("Open fracture")), ("fracture", Key::Wound("Fracture")), ("broken", Key::Wound("Fracture")), ("evisceration", Key::Wound("Evisceration")),
+    ("stab wound", Key::Wound("Stab wound")), ("puncture", Key::Wound("Puncture")), ("open fracture", Key::Wound("Open fracture")), ("fracture", Key::Wound("Fracture")), ("broken", Key::Wound("Fracture")), ("broke", Key::Wound("Fracture")), ("bleeding", Key::Wound("Bleeding")), ("bleed", Key::Wound("Bleeding")), ("hemorrhage", Key::Wound("Bleeding")), ("cut", Key::Wound("Laceration")), ("gash", Key::Wound("Laceration")), ("stabbed", Key::Wound("Stab wound")), ("fragments", Key::Wound("Fragment wound")), ("frag", Key::Wound("Fragment wound")), ("fragment wounds", Key::Wound("Fragment wound")), ("crushed", Key::Wound("Crush")), ("injury", Key::Wound("Injury")), ("injured", Key::Wound("Injury")), ("wound", Key::Wound("Wound")), ("wounded", Key::Wound("Wound")), ("hit", Key::Wound("Wound")), ("evisceration", Key::Wound("Evisceration")),
     ("needle decompression", Key::P(Proc::NeedleD)), ("needle decompressed", Key::P(Proc::NeedleD)), ("needle d", Key::P(Proc::NeedleD)), ("decompressed", Key::P(Proc::NeedleD)), ("decompression", Key::P(Proc::NeedleD)), ("ndc", Key::P(Proc::NeedleD)), ("needle the chest", Key::P(Proc::NeedleD)),
     ("finger thoracostomy", Key::P(Proc::FingerThoracostomy)), ("chest tube", Key::P(Proc::ChestTube)), ("chest seal", Key::P(Proc::ChestSeal)), ("chess seal", Key::P(Proc::ChestSeal)), ("chest seals", Key::P(Proc::ChestSeal)), ("bag valve mask", Key::P(Proc::Bvm)), ("bvm", Key::P(Proc::Bvm)), ("bagging", Key::P(Proc::Bvm)),
     ("airway intact", Key::P(Proc::AirwayIntact)), ("airway is intact", Key::P(Proc::AirwayIntact)), ("airway clear", Key::P(Proc::AirwayIntact)), ("airway patent", Key::P(Proc::AirwayIntact)), ("recovery position", Key::P(Proc::AirwayPosition)), ("suction", Key::P(Proc::Suction)),
@@ -308,7 +319,7 @@ const VOCAB: &[(&str, Key)] = &[
     ("oxygen saturation", Key::Sats), ("saturation", Key::Sats), ("sats", Key::Sats), ("sat", Key::Sats), ("spo2", Key::Sats), ("stats", Key::Sats), ("end tidal", Key::Etco2), ("etco2", Key::Etco2), ("pain scale", Key::Pain), ("pain level", Key::Pain), ("pain is", Key::Pain), ("pain", Key::Pain),
     ("responds to voice", Key::Av(Avpu::V)), ("responding to voice", Key::Av(Avpu::V)), ("responsive to voice", Key::Av(Avpu::V)), ("verbal response", Key::Av(Avpu::V)), ("responds to pain", Key::Av(Avpu::P)), ("responding to pain", Key::Av(Avpu::P)), ("responsive to pain", Key::Av(Avpu::P)),
     ("unresponsive", Key::Av(Avpu::U)), ("unconscious", Key::Av(Avpu::U)), ("alert", Key::Av(Avpu::A)), ("avpu", Key::AvpuWord),
-    ("no known drug allergies", Key::Nkda), ("no known allergies", Key::Nkda), ("no allergies", Key::Nkda), ("nkda", Key::Nkda), ("n k d a", Key::Nkda), ("allergic to", Key::AllergicTo), ("allergy to", Key::AllergicTo), ("blood type", Key::BloodType),
+    ("no known drug allergies", Key::Nkda), ("no known allergies", Key::Nkda), ("no allergies", Key::Nkda), ("nkda", Key::Nkda), ("n k d a", Key::Nkda), ("allergic to", Key::AllergicTo), ("allergy to", Key::AllergicTo), ("penicillin allergy", Key::Allergy("Penicillin")), ("sulfa allergy", Key::Allergy("Sulfa")), ("latex allergy", Key::Allergy("Latex")), ("blood type", Key::BloodType),
     ("time of injury", Key::InjuryTime), ("injury time", Key::InjuryTime), ("injured at", Key::InjuryTime), ("wounded at", Key::InjuryTime), ("head injury", Key::Tbi), ("tbi", Key::Tbi), ("t b i", Key::Tbi), ("brain injury", Key::Tbi),
     ("breathing normal", Key::Ok(Step::R)), ("lungs clear", Key::Ok(Step::R)),
 ];
@@ -318,6 +329,19 @@ const REGION_WORDS: &[(&str, &[Region])] = &[
     ("arm", &[Region::RUpperArm, Region::LUpperArm]), ("thigh", &[Region::RThigh, Region::LThigh]), ("upper leg", &[Region::RThigh, Region::LThigh]), ("hip", &[Region::RThigh, Region::LThigh]), ("lower leg", &[Region::RLowerLeg, Region::LLowerLeg]), ("calf", &[Region::RLowerLeg, Region::LLowerLeg]), ("shin", &[Region::RLowerLeg, Region::LLowerLeg]), ("knee", &[Region::RLowerLeg, Region::LLowerLeg]),
     ("ankle", &[Region::RFoot, Region::LFoot]), ("foot", &[Region::RFoot, Region::LFoot]), ("leg", &[Region::RThigh, Region::LThigh]), ("eye", &[Region::REye, Region::LEye]), ("chest", &[Region::RChest, Region::LChest]),
     ("upper back", &[Region::UpperBack]), ("lower back", &[Region::LowerBack]), ("back", &[Region::UpperBack]), ("buttock", &[Region::Buttocks]), ("buttocks", &[Region::Buttocks]), ("abdomen", &[Region::Abdomen]), ("belly", &[Region::Abdomen]), ("stomach", &[Region::Abdomen]), ("pelvis", &[Region::Pelvis]), ("groin", &[Region::Groin]), ("neck", &[Region::Neck]), ("face", &[Region::Face]), ("jaw", &[Region::Face]), ("head", &[Region::Head]), ("scalp", &[Region::Head]),
+];
+
+/// What people say on a casualty card, for steering speech recognition toward it.
+pub const SAID: &[&str] = &[
+    "gunshot wound", "gunshot wound to the", "GSW", "IED", "IED blast", "RPG", "grenade", "mortar", "artillery", "landmine", "rollover", "burn", "burns", "amputation", "shrapnel", "fragment wound", "laceration", "stab wound", "fracture", "open fracture", "evisceration", "puncture",
+    "tourniquet", "tourniquet applied", "tourniquet on the", "tourniquet right leg", "tourniquet left leg", "tourniquet right arm", "tourniquet left arm", "tourniquet converted", "tourniquet removed", "tourniquet reassessed", "high and tight", "junctional tourniquet",
+    "needle decompression", "chest seal", "chest tube", "finger thoracostomy", "combat gauze", "pressure dressing", "packed the wound", "packed", "wound packed", "pelvic binder", "eye shield", "splint", "splinted", "hypothermia",
+    "nasal airway", "nasopharyngeal airway", "airway", "airway intact", "cric", "NPA", "bag valve mask", "supraglottic airway", "intubated", "oxygen", "recovery position", "suction",
+    "ketamine", "fentanyl", "morphine", "acetaminophen", "meloxicam", "suzetrigine", "ceftriaxone", "cefadroxil", "cephalexin", "ertapenem", "moxifloxacin", "TXA", "tranexamic acid", "calcium gluconate", "calcium chloride", "ondansetron", "midazolam", "naloxone", "hypertonic saline", "combat pill pack",
+    "whole blood", "unit of whole blood", "plasma", "platelets", "lactated ringer's", "normal saline", "milligrams", "micrograms", "grams", "IV", "IO", "IM", "IN", "PO",
+    "pulse", "heart rate", "blood pressure", "BP", "respirations", "respiratory rate", "oxygen saturation", "sats", "pain scale", "alert", "responding to voice", "responding to pain", "unresponsive", "casualty",
+    "no known drug allergies", "allergic to", "penicillin", "penicillin allergy", "sulfa", "blood type", "urgent", "urgent surgical", "priority", "routine", "evacuation",
+    "right", "left", "both", "right leg", "left leg", "right arm", "left arm", "right thigh", "left thigh", "right shoulder", "left shoulder", "right forearm", "left forearm", "right hand", "left hand", "right foot", "left foot", "right knee", "left knee", "below the knee", "above the knee", "right chest", "left chest", "right groin", "left groin", "abdomen", "stomach", "pelvis", "neck", "face", "head", "back", "buttock", "minutes ago",
 ];
 
 fn match_at<T: Copy>(toks: &[Tok], i: usize, table: &[(&str, T)]) -> Option<(T, usize)> {
@@ -368,7 +392,30 @@ impl Clause<'_> {
             _ => None,
         }
     }
+    /// The place named, and the same place on the other side when both were named.
+    fn spots(&self, r: Region) -> Vec<Region> {
+        let mut v = vec![r];
+        if r.side().is_some() && self.both() {
+            v.push(flip(r, if r.side() == Some(Side::R) { Side::L } else { Side::R }));
+        }
+        v
+    }
+    fn both(&self) -> bool {
+        self.has("both") || self.has("bilateral")
+    }
     fn region(&self) -> (Option<Region>, bool) {
+        let (r, ask) = self.one_region();
+        (r, ask && !self.both())
+    }
+    fn one_region(&self) -> (Option<Region>, bool) {
+        // "left leg below the knee" is the lower leg, whatever else is named.
+        const NEAR: &[(&str, &[Region])] = &[
+            ("below the knee", &[Region::RLowerLeg, Region::LLowerLeg]), ("below knee", &[Region::RLowerLeg, Region::LLowerLeg]), ("above the knee", &[Region::RThigh, Region::LThigh]), ("above knee", &[Region::RThigh, Region::LThigh]),
+            ("below the elbow", &[Region::RForearm, Region::LForearm]), ("below elbow", &[Region::RForearm, Region::LForearm]), ("above the elbow", &[Region::RUpperArm, Region::LUpperArm]), ("above elbow", &[Region::RUpperArm, Region::LUpperArm]),
+        ];
+        if let Some((r, _)) = (0..self.toks.len()).find_map(|i| match_at(self.toks, i, NEAR)) {
+            return (Some(r[usize::from(self.side() == Some(Side::L))]), self.side().is_none());
+        }
         for i in 0..self.toks.len() {
             if let Some((r, _)) = match_at(self.toks, i, REGION_WORDS) {
                 return match (r.len(), self.side()) {
@@ -401,6 +448,27 @@ impl Clause<'_> {
         }
         None
     }
+    fn span(&self, i: usize) -> Option<u32> {
+        match self.toks.get(i) {
+            Some(Tok::W(w)) if matches!(w.as_str(), "minute" | "minutes" | "min" | "mins" | "mikes") => Some(1),
+            Some(Tok::W(w)) if matches!(w.as_str(), "hour" | "hours") => Some(60),
+            _ => None,
+        }
+    }
+    /// Minutes since, from "ten minutes ago", "an hour ago", "half an hour ago".
+    fn ago(&self) -> Option<u32> {
+        let i = self.toks.iter().position(|t| matches!(t, Tok::W(w) if w == "ago"))?;
+        let per = self.span(i.checked_sub(1)?)?;
+        let mut back = self.toks[..i - 1].iter().rev().filter(|t| !matches!(t, Tok::W(w) if w == "a" || w == "an"));
+        let n = match back.next() {
+            Some(Tok::N { v, .. }) => v * per,
+            Some(Tok::W(w)) if w == "half" => per / 2,
+            Some(Tok::W(w)) if matches!(w.as_str(), "few" | "couple" | "several" | "some" | "of") => return None,
+            _ if matches!(self.toks.get(i.wrapping_sub(2)), Some(Tok::W(w)) if w == "a" || w == "an") => per,
+            _ => return None,
+        };
+        (n > 0 && n <= 72 * 60).then_some(n)
+    }
     /// The amount as it was said: the number next to a unit, or else the first that is not the time.
     fn amount(&self) -> Option<String> {
         self.number(true)
@@ -415,16 +483,25 @@ impl Clause<'_> {
         // "3 percent" is a strength, not an amount.
         let strength = |i: &usize| skip_percent && matches!(self.toks.get(i + 1), Some(Tok::W(w)) if w == "percent");
         let n = self.toks.len();
-        (0..n).filter(|i| self.unit_at(i + 1).is_some()).find_map(at).or_else(|| (0..n).filter(|i| Some(*i) != t && !strength(i)).find_map(at))
+        (0..n).filter(|i| self.unit_at(i + 1).is_some()).find_map(at).or_else(|| (0..n).filter(|i| Some(*i) != t && !strength(i) && self.span(i + 1).is_none()).find_map(at))
     }
     fn num(&self) -> Option<u32> {
         self.number(false)?.parse().ok()
     }
     fn route(&self) -> Option<String> {
         const R: &[(&str, &str)] = &[
-            ("iv", "IV"), ("i v", "IV"), ("intravenous", "IV"), ("io", "IO"), ("i o", "IO"), ("intraosseous", "IO"), ("im", "IM"), ("i m", "IM"), ("intramuscular", "IM"), ("intranasal", "IN"), ("nasal", "IN"), ("i n", "IN"), ("in", "IN"), ("po", "PO"), ("p o", "PO"), ("by mouth", "PO"), ("oral", "PO"), ("odt", "ODT"),
+            ("iv", "IV"), ("i v", "IV"), ("intravenous", "IV"), ("io", "IO"), ("i o", "IO"), ("intraosseous", "IO"), ("im", "IM"), ("i m", "IM"), ("intramuscular", "IM"), ("intranasal", "IN"), ("nasal", "IN"), ("i n", "IN"), ("po", "PO"), ("p o", "PO"), ("by mouth", "PO"), ("oral", "PO"), ("odt", "ODT"),
         ];
-        (0..self.toks.len()).find_map(|i| match_at(self.toks, i, R)).map(|(r, _)| r.to_string())
+        if let Some((r, _)) = (0..self.toks.len()).find_map(|i| match_at(self.toks, i, R)) {
+            return Some(r.to_string());
+        }
+        // "Ketamine fifty, in" is intranasal. "In the left thigh" and "he's in two grams" are not.
+        let is_in = |i: usize| {
+            matches!(&self.toks[i], Tok::W(w) if w == "in")
+                && self.toks[..i].iter().any(|t| matches!(t, Tok::N { .. } | Tok::Dec(_)))
+                && match self.toks.get(i + 1) { None | Some(Tok::Stop) => true, Some(Tok::W(w)) => w == "at" || w == "time", Some(Tok::N { digits, .. }) => *digits == 4, _ => false }
+        };
+        (0..self.toks.len()).any(is_in).then(|| "IN".into())
     }
     fn unit(&self) -> Option<&'static str> {
         (0..self.toks.len()).find_map(|i| self.unit_at(i))
@@ -462,13 +539,14 @@ fn back(r: Region) -> View {
     if matches!(r, Region::UpperBack | Region::LowerBack | Region::Buttocks) { View::Back } else { View::Front }
 }
 
+const DETAIL: &[&str] = &[
+    "right", "left", "side", "at", "time", "the", "on", "of", "and", "is", "to", "mg", "milligrams", "mcg", "micrograms", "g", "grams", "gram", "ml", "cc", "units", "unit", "iv", "io", "im", "in", "po", "odt", "intranasal", "intramuscular", "oral", "radial", "carotid", "femoral", "percent", "upper", "lower", "hours", "cat", "gauze",
+    "positive", "negative", "pos", "neg", "voice", "verbal",
+];
+
 /// A later sentence stays with a keyword only if it reads like detail for it ("Right leg."
 /// "1432."). Anything else is free text and must reach the notes.
 fn clause_end(toks: &[Tok], from: usize, limit: usize) -> usize {
-    const DETAIL: &[&str] = &[
-        "right", "left", "side", "at", "time", "the", "on", "of", "and", "is", "to", "mg", "milligrams", "mcg", "micrograms", "g", "grams", "gram", "ml", "cc", "units", "unit", "iv", "io", "im", "in", "po", "odt", "intranasal", "intramuscular", "oral", "radial", "carotid", "femoral", "percent", "upper", "lower", "hours", "cat", "gauze",
-        "positive", "negative", "pos", "neg", "voice", "verbal",
-    ];
     let mut seg = match (from..limit).find(|j| toks[*j] == Tok::Stop) {
         Some(j) => j,
         None => return limit,
@@ -485,9 +563,169 @@ fn clause_end(toks: &[Tok], from: usize, limit: usize) -> usize {
 }
 
 /// Turn a transcript into proposed entries.
+/// The same word however it is spelled: "turnikit" and "tourniquet" both give "turniket".
+fn sound(w: &str) -> String {
+    let w = w.to_lowercase().replace("que", "ke").replace("qu", "k").replace("ck", "k").replace("ou", "u").replace("ph", "f").replace('c', "k").replace('z', "s").replace('y', "i");
+    let mut out = String::new();
+    for c in w.chars().filter(char::is_ascii_alphabetic) {
+        if !out.ends_with(c) {
+            out.push(c);
+        }
+    }
+    out.trim_end_matches('e').to_string()
+}
+
+fn alike(a: &str, b: &str) -> f32 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut diag = row[0];
+        row[0] = i;
+        for j in 1..=b.len() {
+            let v = (diag + usize::from(a[i - 1] != b[j - 1])).min(row[j] + 1).min(row[j - 1] + 1);
+            diag = std::mem::replace(&mut row[j], v);
+        }
+    }
+    1.0 - row[b.len()] as f32 / a.len().max(b.len()).max(1) as f32
+}
+
+/// Words nothing else in English sounds much like. "Decompression" is left out on purpose:
+/// chest compressions are not a needle in the chest.
+const DISTINCT: &[&str] = &["tourniquet", "gunshot", "amputation", "shrapnel", "ketamine", "penicillin", "ceftriaxone", "fentanyl", "ertapenem", "tranexamic", "ondansetron", "unresponsive", "laceration", "evisceration"];
+
+/// Puts right the words a speech model mangles. Every change is said in `warn` on the entry.
+pub fn mend(text: &str) -> (String, Vec<String>) {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let bare = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let (mut out, mut changed, mut i): (Vec<String>, Vec<String>, usize) = (vec![], vec![], 0);
+    'next: while i < words.len() {
+        let tail = |n: usize| words[i + n - 1].chars().rev().take_while(|c| !c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect::<String>();
+        let at = |n: usize| words.get(i + n).map(|w| bare(w)).unwrap_or_default();
+        // "LED blast", "A Ed blast"
+        for n in [1, 2, 3] {
+            let j: String = (0..n).map(at).collect();
+            if matches!(j.as_str(), "led" | "aed" | "ed" | "ide" | "ieds" | "id") && at(n) == "blast" {
+                changed.push("IED".into());
+                out.push("IED".into());
+                i += n;
+                continue 'next;
+            }
+        }
+        let num = |w: &str| w.parse::<u32>().is_ok() || tens(w).is_some() || w == "hundred";
+        // "NPA 90 over 60" is a blood pressure. No airway is followed by a fraction.
+        if matches!(at(0).as_str(), "npa" | "mpa" | "bpa" | "vp" | "pp" | "dp" | "bt") && ((at(2) == "over" && num(&at(1))) || words.get(i + 1).is_some_and(|w| w.contains('/') && w.starts_with(|c: char| c.is_ascii_digit()))) {
+            changed.push("BP".into());
+            out.push("BP".into());
+            i += 1;
+            continue 'next;
+        }
+        // "pulse wound 20" is "pulse one twenty"
+        if matches!(at(0).as_str(), "wound" | "won") && i > 0 && matches!(bare(words[i - 1]).as_str(), "pulse" | "rate" | "pressure" | "bp") && at(1).len() == 2 && at(1).parse::<u32>().is_ok() {
+            changed.push(format!("1{}", at(1)));
+            out.push(format!("1{}{}", at(1), tail(2)));
+            i += 2;
+            continue 'next;
+        }
+        // "to grams of TXA"
+        if matches!(at(0).as_str(), "to" | "too") && matches!(at(1).as_str(), "grams" | "milligrams" | "liters" | "units") {
+            changed.push(format!("2 {}", at(1)));
+            out.push("2".into());
+            i += 1;
+            continue 'next;
+        }
+        // "headshot wound", "gumshot wound", "head shot wound"
+        for n in [1, 2] {
+            let j: String = (0..n).map(at).collect();
+            if j.len() > 4 && j.ends_with("shot") && matches!(at(n).as_str(), "wound" | "wounds") && (n == 1 || matches!(at(0).as_str(), "head" | "gum" | "guns" | "done" | "can" | "got")) {
+                if j != "gunshot" { changed.push("gunshot wound".into()); }
+                out.push(format!("gunshot wound{}", tail(n + 1)));
+                i += n + 1;
+                continue 'next;
+            }
+        }
+        // "back the right groin with gauze"
+        if matches!(at(0).as_str(), "back" | "pact" | "hacked" | "backed" | "pack") && matches!(at(1).as_str(), "the" | "his" | "her") && matches!(at(2).as_str(), "right" | "left" | "groin" | "wound") {
+            changed.push("packed".into());
+            out.push("packed".into());
+            i += 1;
+            continue 'next;
+        }
+        // "then shut wound", "and chop wound", "unshot wound"
+        for lead in [1, 0] {
+            let first = lead == 0 || matches!(at(0).as_str(), "and" | "then" | "gun" | "in" | "un" | "gone" | "con" | "im");
+            if first && matches!(at(lead).as_str(), "shot" | "shut" | "shout" | "chop" | "shop" | "shock" | "shoot" | "short" | "unshot" | "gunshop" | "gunshut" | "gutshot") && matches!(at(lead + 1).as_str(), "wound" | "wounds" | "one") && (at(lead + 1) != "one" || matches!(at(lead + 2).as_str(), "to" | "in" | "left" | "right")) {
+                if at(lead) != "shot" { changed.push("gunshot wound".into()); }
+                out.push(format!("gunshot wound{}", tail(lead + 2)));
+                i += lead + 2;
+                continue 'next;
+            }
+        }
+        // "try to get right leg", only right in front of a limb
+        for (said, n) in [("trytoget", 3), ("turnit", 2), ("turniton", 3), ("pullit", 2)] {
+            let mut k = n;
+            while matches!(at(k).as_str(), "on" | "the" | "to") { k += 1; }
+            if (0..n).map(at).collect::<String>() == said && matches!(at(k).as_str(), "right" | "left") && matches!(at(k + 1).as_str(), "leg" | "arm" | "thigh") {
+                changed.push("tourniquet".into());
+                out.push("tourniquet".into());
+                i += n;
+                continue 'next;
+            }
+        }
+        for n in [1, 2] {
+            if i + n > words.len() || (n == 2 && (words[i].ends_with([',', '.']) || DISTINCT.contains(&at(1).as_str()) || DISTINCT.contains(&at(0).as_str()))) {
+                continue;
+            }
+            let j: String = (0..n).map(at).collect();
+            if j.len() < 6 || DISTINCT.contains(&j.as_str()) || !j.bytes().all(|b| b.is_ascii_alphabetic()) {
+                continue;
+            }
+            let s = sound(&j);
+            if ["computation", "reputation", "imputed"].contains(&j.as_str()) {
+                continue;
+            }
+            if let Some(t) = DISTINCT.iter().find(|t| alike(&s, &sound(t)) >= if n == 2 { 0.8 } else { 0.75 }) {
+                changed.push((*t).into());
+                out.push(format!("{t}{}", tail(n)));
+                i += n;
+                continue 'next;
+            }
+        }
+        out.push(words[i].to_string());
+        i += 1;
+    }
+    (out.join(" "), changed)
+}
+
+/// Words that carry no fact of their own once the entry around them is recorded.
+const FILLER: &[&str] = &["a", "an", "the", "of", "to", "on", "in", "at", "and", "or", "he", "she", "him", "her", "his", "hers", "it", "its", "they", "i", "we", "my", "was", "is", "are", "were", "be", "been", "has", "have", "had", "got", "gave", "give", "given", "put", "applied", "placed", "place", "apply", "started", "start", "did", "done", "with", "for", "from", "by", "about", "around", "that", "this", "there", "then", "now", "just", "casualty", "patient", "guy", "soldier", "side", "unit", "units", "time", "good", "badly", "bad", "high", "tight", "ago", "minutes", "minute", "hours", "hour", "percent", "over", "rate", "also", "um", "uh", "okay", "ok", "both", "wound", "wounds", "area", "into", "not", "no", "yes", "some", "one", "below", "above", "upper", "lower", "through", "two", "dose", "oclock", "hundred", "applying", "get", "getting", "push", "pushed", "evacuation", "evac", "reading", "roughly", "approximately", "secured", "treated", "check", "checked"];
+
 pub fn parse(text: &str) -> Heard {
+    let (mended, changed) = mend(text);
+    let mut h = parse_words(&mended);
+    // Say so on the entry that the changed words went into.
+    for c in changed {
+        let low = c.to_lowercase();
+        let n = h.items.iter().position(|i| low.split(' ').any(|w| i.heard.split([' ', ',']).any(|x| x == w))).unwrap_or(0);
+        if let Some(i) = h.items.get_mut(n) {
+            let w = format!("Sounded like {c}");
+            i.warn = Some(i.warn.take().map_or(w.clone(), |x| format!("{x}. {w}")));
+        }
+    }
+    h
+}
+
+fn parse_words(text: &str) -> Heard {
     let mut out = Heard::default();
-    let toks = lex(text);
+    let mut toks = lex(text);
+    for t in &mut toks {
+        if let Tok::W(w) = t {
+            if matches!(w.as_str(), "legs" | "arms" | "thighs" | "hands" | "shins" | "knees" | "eyes" | "forearms") {
+                w.pop();
+            } else if w == "feet" {
+                *w = "foot".into();
+            }
+        }
+    }
     let plain = show(&toks);
     const CMD: &[(&str, u8)] = &[("next casualty", 0), ("new casualty", 0), ("next patient", 0), ("scratch that", 1), ("undo that", 1), ("casualty", 2)];
     if toks.iter().filter(|t| **t != Tok::Stop).count() <= 3 {
@@ -509,7 +747,15 @@ pub fn parse(text: &str) -> Heard {
     let mut keys: Vec<(usize, usize, Key)> = Vec::new();
     let mut i = 0;
     while i < toks.len() {
-        if let Some((k, n)) = match_at(&toks, i, VOCAB) {
+        if let Some((mut k, n)) = match_at(&toks, i, VOCAB) {
+            // "oxygen 92 percent" is a reading. "Oxygen" alone, or in liters, is a treatment.
+            if k == Key::P(Proc::O2) {
+                let at = (i + n..toks.len()).find(|j| !matches!(&toks[*j], Tok::Stop) && !matches!(&toks[*j], Tok::W(w) if w == "is" || w == "at"));
+                let percent = |j: usize| matches!(toks.get(j + 1), Some(Tok::W(w)) if w == "percent");
+                if at.is_some_and(|j| matches!(toks[j], Tok::N { v: 50..=100, digits } if digits < 4) && (percent(j) || j == i + n) && !matches!(toks.get(j + 1), Some(Tok::W(w)) if w.starts_with("lit"))) {
+                    k = Key::Sats;
+                }
+            }
             keys.push((i, n, k));
             i += n;
         } else {
@@ -531,20 +777,25 @@ pub fn parse(text: &str) -> Heard {
         starts.push(s);
     }
     let mut vit: Option<(Vitals, Option<u16>, Vec<String>)> = None;
+    let mut vit_ago = None;
     let mut last_place: Option<(Region, bool)> = None;
     for n in 0..keys.len() {
         let limit = starts.get(n + 1).copied().unwrap_or(toks.len());
         let end = clause_end(&toks, keys[n].0 + keys[n].1, limit);
         let c = Clause { key: keys[n].2, toks: &toks[starts[n]..end], heard: show(&toks[starts[n]..end]) };
-        let hhmm = c.time();
+        let (hhmm, ago) = (c.time(), c.ago());
+        // "A few minutes ago": say that no time was recorded, so that nobody trusts "now".
+        let vague = c.has("ago") && hhmm.is_none() && ago.is_none();
+        let first = out.items.len();
         let (mut region, mut need_side) = c.region();
         let side = c.side();
-        let mut push = |body: Body, need: bool, warn: Option<String>| out.items.push(Item { body, hhmm, need: need.then_some(Need::Side), warn, heard: c.heard.clone() });
+        let mut push = |body: Body, need: bool, warn: Option<String>| out.items.push(Item { body, hhmm, ago, need: need.then_some(Need::Side), warn, heard: c.heard.clone() });
         macro_rules! vital {
             ($($f:ident = $v:expr),*) => {{
                 let e = vit.get_or_insert_with(|| (Vitals::default(), None, Vec::new()));
                 $( e.0.$f = $v; )*
                 e.1 = e.1.or(hhmm);
+                vit_ago = vit_ago.or(ago);
                 e.2.push(c.heard.clone());
             }};
         }
@@ -560,8 +811,17 @@ pub fn parse(text: &str) -> Heard {
                 let action = if let Key::TqAct(a) = c.key { a } else { TqAction::Applied };
                 let kind = [("cat", "CAT"), ("softt", "SOF-T"), ("sof", "SOF-T"), ("improvised", "Improvised")].iter().find(|(w, _)| c.has(w)).map(|(_, k)| k.to_string());
                 let limb = region.and_then(Region::limb);
-                match limb {
-                    Some(l) => push(Body::Tq { limb: l, action, kind }, need_side, None),
+                // No tourniquet goes on an eye: "left arm" was said.
+                let arm = side.filter(|_| limb.is_none() && matches!(region, Some(Region::REye | Region::LEye)));
+                match limb.or(arm.map(|s| Limb::new(s, false))) {
+                    Some(l) => {
+                        let w = arm.map(|_| "Sounded like \u{201c}eye\u{201d}, arm assumed".to_string());
+                        push(Body::Tq { limb: l, action, kind: kind.clone() }, need_side, w);
+                        if c.both() && side.is_none() {
+                            let leg = matches!(l, Limb::RLeg | Limb::LLeg);
+                            push(Body::Tq { limb: Limb::new(if l == Limb::new(Side::R, leg) { Side::L } else { Side::R }, leg), action, kind }, false, None);
+                        }
+                    }
                     None => out.notes.push(c.heard.clone()),
                 }
             }
@@ -631,17 +891,21 @@ pub fn parse(text: &str) -> Heard {
             }
             Key::Mech(m) => {
                 push(Body::Mechanism { value: m, on: true, text: None }, false, None);
-                if let Some(r) = region {
+                for r in region.map(|r| c.spots(r)).unwrap_or_default() {
                     push(Body::Wound { region: r, view: back(r), mechanism: Some(m), kind: Some(m.wound_word().into()) }, need_side, None);
+                }
+                // "Gunshot wound to the left ..." and the rest was lost.
+                if region.is_none() && side.is_some() {
+                    out.notes.push(c.heard.clone());
                 }
             }
             Key::Wound(k) => match region {
-                Some(r) => push(Body::Wound { region: r, view: back(r), mechanism: None, kind: Some(k.into()) }, need_side, None),
+                Some(r) => c.spots(r).into_iter().for_each(|r| push(Body::Wound { region: r, view: back(r), mechanism: None, kind: Some(k.into()) }, need_side, None)),
                 None => out.notes.push(c.heard.clone()),
             },
             Key::BurnK => {
                 push(Body::Mechanism { value: Mechanism::Burn, on: true, text: None }, false, None);
-                if let Some(r) = region {
+                for r in region.map(|r| c.spots(r)).unwrap_or_default() {
                     push(Body::Burn { region: r, view: back(r) }, need_side, None);
                 }
             }
@@ -687,9 +951,11 @@ pub fn parse(text: &str) -> Heard {
                 }
             }
             Key::Nkda => push(Body::Identity { id: Identity { allergies: Some("NKDA".into()), ..Default::default() } }, false, None),
+            Key::Allergy(a) => push(Body::Identity { id: Identity { allergies: Some(a.into()), ..Default::default() } }, false, None),
             Key::AllergicTo => {
                 let after = keys[n].0 + keys[n].1;
-                let what = show(&toks[after..end]);
+                let stop = (after..end).find(|i| matches!((&toks[*i], toks.get(i + 1)), (Tok::W(a), Some(Tok::W(b))) if matches!(a.as_str(), "and" | "but") && matches!(b.as_str(), "he" | "she" | "his" | "her" | "the" | "i" | "we" | "they" | "then" | "gave" | "put"))).unwrap_or(end);
+                let what = show(&toks[after..stop]);
                 if !what.is_empty() {
                     let mut t = what;
                     t[..1].make_ascii_uppercase();
@@ -704,20 +970,34 @@ pub fn parse(text: &str) -> Heard {
                     _ => out.notes.push(c.heard.clone()),
                 }
             }
-            Key::InjuryTime => match hhmm {
+            Key::InjuryTime => match hhmm.map(u32::from).or(ago) {
                 Some(_) => push(Body::InjuryTime, false, None),
                 None => out.notes.push(c.heard.clone()),
             },
             Key::Tbi => push(Body::Tbi { on: true }, false, None),
             Key::Ok(s) => push(Body::StepClear { step: s }, false, None),
         }
+        // The speech model often writes "eye" for "thigh". Never let that pass without a look.
+        if matches!(region, Some(Region::REye | Region::LEye)) && !matches!(c.key, Key::Tq | Key::TqAct(_) | Key::P(Proc::EyeShield)) {
+            for i in &mut out.items[first..] {
+                if matches!(i.body, Body::Wound { .. } | Body::Burn { .. } | Body::Proc { .. }) {
+                    i.warn = Some(i.warn.take().map_or("Eye or thigh?".into(), |w| format!("{w}. Eye or thigh?")));
+                }
+            }
+        }
+        if vague {
+            for i in &mut out.items[first..] {
+                i.warn = Some(i.warn.take().map_or("Time not heard".into(), |w| format!("{w}. Time not heard")));
+            }
+        }
         if let (Some(r), _) = c.region() {
             last_place = Some((r, c.region().1));
         }
     }
     if let Some((v, hhmm, heard)) = vit {
-        out.items.push(Item { body: Body::Vitals { v }, hhmm, need: None, warn: None, heard: heard.join(", ") });
+        out.items.push(Item { body: Body::Vitals { v }, hhmm, ago: vit_ago, need: None, warn: None, heard: heard.join(", ") });
     }
+    let allergic: Vec<String> = out.items.iter().filter_map(|i| if let Body::Identity { id } = &i.body { id.allergies.as_deref() } else { None }).flat_map(|a| a.to_lowercase().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
     // Whole phrases between stops that held no keyword go to notes.
     let mut seg = 0;
     for j in 0..=toks.len() {
@@ -725,7 +1005,19 @@ pub fn parse(text: &str) -> Heard {
             let used = keys.iter().any(|(a, _, _)| (seg..j).contains(a)) || (starts.iter().zip(&keys).any(|(s, (a, _, _))| (*s..*a).contains(&seg)));
             let words = toks[seg..j].iter().filter(|t| matches!(t, Tok::W(_))).count();
             let only_number_after_key = seg > 0 && words == 0;
-            if !used && words >= 1 && !only_number_after_key {
+            // Something was recorded from this phrase, but not all of it. Keep it as spoken too.
+            let left = toks[seg..j].iter().enumerate().filter(|(n, t)| match t {
+                Tok::W(w) => !allergic.contains(w) && !FILLER.contains(&w.as_str()) && !DETAIL.contains(&w.as_str()) && !keys.iter().any(|(a, l, _)| (*a..a + l).contains(&(seg + n))) && !REGION_WORDS.iter().any(|(r, _)| r.split(' ').any(|x| x == w)),
+                _ => false,
+            }).count();
+            if used && left >= 3 {
+                let whole = show(&toks[seg..j]);
+                if !out.notes.contains(&whole) {
+                    out.notes.push(whole);
+                }
+            }
+            let filler = toks[seg..j].iter().all(|t| !matches!(t, Tok::W(w) if !FILLER.contains(&w.as_str())));
+            if !used && words >= 1 && !only_number_after_key && !(filler && words <= 2) {
                 let covered = out.items.iter().any(|i| i.heard.contains(&show(&toks[seg..j])));
                 if !covered {
                     out.notes.push(show(&toks[seg..j]));
@@ -737,22 +1029,24 @@ pub fn parse(text: &str) -> Heard {
     out
 }
 
+/// The same place on the given side of the body.
+fn flip(r: Region, side: Side) -> Region {
+    if r.side() == Some(side) || r.side().is_none() {
+        return r;
+    }
+    let want = r.label().replacen(if side == Side::R { "L " } else { "R " }, if side == Side::R { "R " } else { "L " }, 1);
+    Region::ALL.iter().copied().find(|x| x.label() == want).unwrap_or(r)
+}
+
 /// Put the chosen side into an item that was waiting for one.
 pub fn set_side(item: &mut Item, side: Side) {
-    let flip = |r: Region| -> Region {
-        if r.side() == Some(side) || r.side().is_none() {
-            return r;
-        }
-        let want = r.label().replacen(if side == Side::R { "L " } else { "R " }, if side == Side::R { "R " } else { "L " }, 1);
-        Region::ALL.iter().copied().find(|x| x.label() == want).unwrap_or(r)
-    };
     match &mut item.body {
         Body::Tq { limb, .. } => *limb = Limb::new(side, matches!(limb, Limb::RLeg | Limb::LLeg)),
-        Body::Wound { region, .. } | Body::Burn { region, .. } => *region = flip(*region),
+        Body::Wound { region, .. } | Body::Burn { region, .. } => *region = flip(*region, side),
         Body::Proc { proc, region, side: s, .. } => {
             *s = Some(side);
             *region = match (*region, *proc) {
-                (Some(r), _) => Some(flip(r)),
+                (Some(r), _) => Some(flip(r, side)),
                 (None, Proc::EyeShield) => Some(if side == Side::R { Region::REye } else { Region::LEye }),
                 (None, Proc::NeedleD | Proc::ChestSeal | Proc::ChestTube | Proc::FingerThoracostomy) => Some(if side == Side::R { Region::RChest } else { Region::LChest }),
                 (None, _) => None,

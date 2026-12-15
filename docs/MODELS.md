@@ -7,7 +7,7 @@ Checked 2026-12-15 against the publishers' own pages.
 | Job | Use | Licence |
 |---|---|---|
 | Photo description, odd roster layouts | **Gemma 4 E2B** (Google), about 2.5 GB | Apache 2.0 |
-| Speech | **whisper-tiny.en** (OpenAI), 32 to 43 MB; base.en (59 MB) if noise tests fail | Apache 2.0 |
+| Speech | **whisper-tiny.en** (OpenAI), 43 MB (`ggml-tiny.en-q8_0`) | Apache 2.0 |
 | Speech to fields | Rust parser, no model | Ours |
 | ID cards, dog tags, printed rosters | Barcode and the phone's own text recognition first | Part of the phone |
 
@@ -95,3 +95,25 @@ Gemma 4 E2B in the real app, on an Android 14 emulator with 6 GB of memory, proc
 Memory fell back after the 30-second unload. Two photos on an emulator prove that it runs, not that it is accurate or that a real 2020 phone can hold it. The 100-image test above is still to be done. If the model closes the app twice in a row, TacCare turns it off and says so.
 
 To load the model without downloading it in the app (debug builds): push the file to `/data/local/tmp/g.litertlm`, then run `tests/device/photo.mjs`.
+
+## Dictation, measured (15 December 2026)
+
+Synthetic voices on a desktop, scored by what lands on the card, not by the words. No medic, weapon or aircraft was recorded. Treat these as a way to compare settings, not as field accuracy.
+
+| Set | First version | Now | Wrong entry | Asked to say it again |
+|---|---|---|---|---|
+| 25 phrases, clear speech | not split out | 25 of 25 | 0 | 0 |
+| 25 phrases, 6 conditions (fast, noise, far, muffled) | 48 of 150 | 100 of 150 | 11 | 30 |
+| 20 other phrases and voices, 6 conditions | not measured | 77 of 120 | 3 | 30 |
+
+Mistakes in the second set were later read and some were fixed, so it is no longer fully independent.
+
+- **Speech far from the phone is still poor** (6 of 25). Hold the phone close.
+- Do not shorten whisper's 30-second window (`audio_ctx`) to save time. It turned words into gibberish and was the main fault in the first version.
+- The decoder is nudged toward the phrases in `voice::SAID`. "Right eye" and "left eye" are left out on purpose, because the model writes "eye" for "thigh".
+- Below a confidence of -0.5 (mean log probability) nothing is filled in and the medic is asked to say it again.
+- Android records natively at 16 kHz from the speech recognition microphone. iPhone records in the web view.
+- The phone build uses the dot-product and half-precision instructions. A phone without them is told that dictation is not available.
+- About 4.2 s for a 5-second clip on the emulator. Not yet measured on a real phone; SPD-8 asks for 1.5 s.
+
+`crates/speech/examples/bench.rs` scores a folder of clips. `tests/device/mic.mjs` speaks them into a running phone's microphone.

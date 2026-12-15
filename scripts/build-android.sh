@@ -17,6 +17,8 @@ esac
 export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android=$PWD/scripts/ndk/arm64-v8a/android.toolchain.cmake
 export CMAKE_TOOLCHAIN_FILE_x86_64_linux_android=$PWD/scripts/ndk/x86_64/android.toolchain.cmake
 export ANDROID_NDK_ROOT=$NDK_HOME ANDROID_NDK=$NDK_HOME GGML_NATIVE=OFF
+# The fast instructions for speech. crates/speech checks for them before it starts.
+[ "$target" != aarch64 ] || export GGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
 host=$(echo "$NDK_HOME"/toolchains/llvm/prebuilt/*)
 args="--sysroot=$host/sysroot -I$(echo "$host"/lib/clang/*/include)"
 export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=$args BINDGEN_EXTRA_CLANG_ARGS_x86_64_linux_android=$args

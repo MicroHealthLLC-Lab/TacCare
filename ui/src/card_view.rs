@@ -7,22 +7,38 @@ use taccare_core::*;
 
 #[component]
 pub fn CardView() -> impl IntoView {
-    let back = RwSignal::new(false);
+    let a = app();
+    let side = a.side;
     let start = StoredValue::new((0, 0));
+    let tab = move |n: u8, label: &'static str| view! {
+        <button class:on=move || side.get() == n aria-pressed=move || (side.get() == n).to_string() on:click=move |_| side.set(n)>{label}
+            {move || (n == 2).then(|| a.card.with(|c| c.notes.len())).filter(|k| *k > 0).map(|k| view! { <b class="count">{k}</b> })}</button>
+    };
     view! {
-        <div class="sides" role="group" aria-label="Side of the card">
-            <button class:on=move || !back.get() aria-pressed=move || (!back.get()).to_string() on:click=move |_| back.set(false)>"Front"</button>
-            <button class:on=move || back.get() aria-pressed=move || back.get().to_string() on:click=move |_| back.set(true)>"Back: treatments"</button>
-        </div>
-        <div class="card-pages" class:flipped=move || back.get()
+        <div class="sides" role="group" aria-label="Side of the card">{tab(0, "Front")}{tab(1, "Treatments")}{tab(2, "Notes")}</div>
+        <div class="card-pages" class:flipped=move || side.get() == 1 class:noted=move || side.get() == 2
             on:pointerdown=move |e| start.set_value((e.client_x(), e.client_y()))
             on:pointerup=move |e| {
                 let (x, y) = start.get_value();
                 let (dx, dy) = (e.client_x() - x, e.client_y() - y);
-                if dx.abs() > 90 && dx.abs() > dy.abs() * 2 { back.set(dx < 0); }
+                if dx.abs() > 90 && dx.abs() > dy.abs() * 2 { side.update(|s| *s = if dx < 0 { (*s + 1).min(2) } else { s.saturating_sub(1) }); }
             }>
             <section class="card front" aria-label="Card, front"><Front/></section>
             <section class="card back" aria-label="Card, back"><Back/></section>
+            <section class="card notes-page" aria-label="Notes"><h2>"Notes"</h2><p class="hint">"Anything you say that has no box on the card is kept here, word for word."</p><Notes/></section>
+        </div>
+    }
+}
+
+/// Free notes. On the form they are at the foot of the back; they also have a tab of their own.
+#[component]
+fn Notes() -> impl IntoView {
+    let a = app();
+    view! {
+        <crate::sheets::NoteBox/>
+        <div class="notes">
+            {move || a.card.with(|c| c.notes.clone()).into_iter().rev().map(|(id, at, t, ok)| view! { <button class="tr" class:unsure=!ok on:click=move |_| a.sheet.set(Some(Sheet::Entry(id.clone())))><span>{t}</span><i>{a.time(at)}</i></button> }).collect_view()}
+            {move || a.card.with(|c| c.off_form_notes(|t| a.time(t))).into_iter().map(|t| view! { <p>{t}</p> }).collect_view()}
         </div>
     }
 }
@@ -58,7 +74,7 @@ fn Front() -> impl IntoView {
         mark(m.label(), move || if a.card.with(|c| c.mechanisms.contains(&m)) { "on" } else { "" }, move || {
             let on = !a.card.with_untracked(|c| c.mechanisms.contains(&m));
             if m == Mechanism::Other && on {
-                a.sheet.set(Some(Sheet::Mechanism(String::new())));
+                a.pick.set(Some(crate::pick::mechanisms(Callback::new(move |v: Vec<String>| for t in v { a.record(Body::Mechanism { value: Mechanism::Other, on: true, text: Some(t) }); }))));
             } else {
                 a.record(Body::Mechanism { value: m, on, text: None });
             }
@@ -171,7 +187,7 @@ fn Back() -> impl IntoView {
                 {move || a.card.with(|c| c.meds.iter().filter(|m| m.class == class).cloned().collect::<Vec<_>>()).into_iter().map(|m| { let id = m.event.clone(); view! {
                     <button class="tr" class:unsure=!m.confirmed on:click=move |_| a.sheet.set(Some(Sheet::Entry(id.clone())))><span>{m.name.clone()}</span><b>{m.dose_text()}</b><i>{a.time(m.at)}</i></button>
                 } }).collect_view()}
-                <button class="tr add" on:click=move |_| a.sheet.set(Some(Sheet::Meds(Some(class))))>{icon("plus")}"Add"</button>
+                <button class="tr add" aria-label=match class { MedClass::Analgesic => "Add analgesic", MedClass::Antibiotic => "Add antibiotic", MedClass::Other => "Add other medicine" } on:click=move |_| a.sheet.set(Some(Sheet::Meds(Some(class))))>{icon("plus")}"Add"</button>
             </div>
         }
     };
@@ -182,7 +198,7 @@ fn Back() -> impl IntoView {
                 {move || a.card.with(|c| c.fluids.iter().filter(|m| m.blood == blood).cloned().collect::<Vec<_>>()).into_iter().map(|m| { let id = m.event.clone(); view! {
                     <button class="tr" class:unsure=!m.confirmed on:click=move |_| a.sheet.set(Some(Sheet::Entry(id.clone())))><span>{m.name.clone()}</span><b>{[m.volume_ml.map(|v| format!("{v} ml")), m.route.clone()].into_iter().flatten().collect::<Vec<_>>().join(" ")}</b><i>{a.time(m.at)}</i></button>
                 } }).collect_view()}
-                <button class="tr add" on:click=move |_| a.sheet.set(Some(Sheet::Fluids(blood)))>{icon("plus")}"Add"</button>
+                <button class="tr add" aria-label=if blood { "Add blood product" } else { "Add fluid" } on:click=move |_| a.sheet.set(Some(Sheet::Fluids(blood)))>{icon("plus")}"Add"</button>
             </div>
         }
     };
@@ -209,11 +225,7 @@ fn Back() -> impl IntoView {
             {eye(Side::R)}{eye(Side::L)}{proc_btn(Proc::Splint)}{proc_btn(Proc::Hypothermia)}
         </div>
         <h3>"Notes"</h3>
-        <crate::sheets::NoteBox/>
-        <div class="notes">
-            {move || a.card.with(|c| c.notes.clone()).into_iter().rev().map(|(id, at, t, ok)| view! { <button class="tr" class:unsure=!ok on:click=move |_| a.sheet.set(Some(Sheet::Entry(id.clone())))><span>{t}</span><i>{a.time(at)}</i></button> }).collect_view()}
-            {move || a.card.with(|c| c.off_form_notes(|t| a.time(t))).into_iter().map(|t| view! { <p>{t}</p> }).collect_view()}
-        </div>
+        <Notes/>
         <Photos/>
         <h3>"First responder"</h3>
         <p class="responder">{move || a.card.with(|c| c.first_responder.clone()).map(|f| if f.verified { format!("{} ({})", f.name, f.role) } else { "Recorded while locked, not verified".into() })}</p>

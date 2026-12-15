@@ -46,7 +46,7 @@ struct Ears {
     model: Option<Speech>,
     used: Option<Instant>,
 }
-static EARS: &[u8] = include_bytes!("../../models/ggml-tiny.en-q5_1.bin");
+static EARS: &[u8] = include_bytes!("../../models/ggml-tiny.en-q8_0.bin");
 const EARS_IDLE: Duration = Duration::from_secs(120);
 
 pub fn now() -> i64 {
@@ -106,7 +106,7 @@ async fn boot(app: AppHandle) -> Res<Boot> {
             state: match s.state() { Vault::NotSetUp => "setup", Vault::Locked => "locked", Vault::Unlocked => "open" }.into(),
             device: app.state::<App>().device.clone(),
             prefs: p,
-            bio_available: info.bio,
+            bio_state: info.bio,
             platform: std::env::consts::OS.into(),
             ram_mb: info.ram_mb,
         })
@@ -175,6 +175,16 @@ async fn set_bio(app: AppHandle, on: bool) -> Res<bool> {
     .await
 }
 
+/// Asked again each time TacCare comes back to the front: a finger may have been added.
+#[tauri::command]
+async fn bio_state(app: AppHandle) -> String {
+    tauri::async_runtime::spawn_blocking(move || app.phone().info().bio).await.unwrap_or_default()
+}
+#[tauri::command]
+async fn bio_enroll(app: AppHandle) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || app.phone().bio_enroll()).await.map_err(|_| "Try again.")?.map_err(say)
+}
+
 #[tauri::command]
 async fn change_pin(app: AppHandle, pin: String) -> Res<()> {
     with(&app, move |s, _| s.set_pins(&pin, None).map_err(e)).await
@@ -235,7 +245,7 @@ async fn merge(app: AppHandle, events: Vec<Event>) -> Res<Rec> {
 }
 
 /// Only these may be read or written by the screens.
-const SECRETS: &[&str] = &["profile", "roster", "roster_maps", "server"];
+const SECRETS: &[&str] = &["profile", "roster", "roster_maps", "server", "units"];
 
 #[tauri::command]
 async fn secret_get(app: AppHandle, k: String) -> Res<Option<Value>> {
@@ -474,8 +484,25 @@ async fn describe_photo(app: AppHandle, casualty: String, id: String) -> Res<Str
     tauri::async_runtime::spawn_blocking(move || look(&app, &casualty, &id)).await.map_err(|_| "Try again.".to_string())?
 }
 
+/// Android records natively. iPhone and the browser preview record in the web view.
 #[tauri::command]
-async fn transcribe(app: AppHandle, pcm: String) -> Res<String> {
+async fn mic_start(app: AppHandle) -> Res<bool> {
+    if !cfg!(target_os = "android") {
+        return Ok(false);
+    }
+    tauri::async_runtime::spawn_blocking(move || app.phone().mic_start()).await.map_err(|_| "Try again.")?.map(|_| true).map_err(say)
+}
+#[tauri::command]
+async fn mic_level(app: AppHandle) -> f64 {
+    tauri::async_runtime::spawn_blocking(move || app.phone().mic_level()).await.unwrap_or(0.0)
+}
+#[tauri::command]
+async fn mic_stop(app: AppHandle, keep: bool) -> Res<String> {
+    tauri::async_runtime::spawn_blocking(move || app.phone().mic_stop(keep)).await.map_err(|_| "Try again.")?.map_err(say)
+}
+
+#[tauri::command]
+async fn transcribe(app: AppHandle, pcm: String) -> Res<Said> {
     let ears = app.state::<App>().speech.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Speech wins over photo descriptions when memory is short.
@@ -485,9 +512,9 @@ async fn transcribe(app: AppHandle, pcm: String) -> Res<String> {
         let pcm = taccare_speech::pcm16(&B64.decode(pcm).map_err(|_| "Bad recording.")?);
         let mut e = ears.lock().unwrap_or_else(|p| p.into_inner());
         if e.model.is_none() {
-            e.model = Some(Speech::from_bytes(EARS)?);
+            e.model = Some(Speech::from_bytes(EARS, taccare_core::voice::SAID)?);
         }
-        let out = e.model.as_ref().map_or(Ok(String::new()), |m| m.transcribe(&pcm, taccare_core::voice::PROMPT));
+        let out = e.model.as_ref().map_or(Ok(Said::default()), |m| m.transcribe(&pcm, taccare_core::voice::PROMPT));
         e.used = Some(Instant::now());
         out
     })
@@ -651,7 +678,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, transcribe, export_pdf, sync_now, sync_test
+            boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");

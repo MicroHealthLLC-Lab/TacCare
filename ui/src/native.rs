@@ -21,7 +21,8 @@ extern "C" {
     #[wasm_bindgen(catch)]
     pub async fn mic_start(level: &js_sys::Function) -> Result<(), JsValue>;
     pub fn mic_cancel() -> JsValue;
-    pub fn mic_stop() -> String;
+    #[wasm_bindgen(catch)]
+    pub async fn mic_stop() -> Result<JsValue, JsValue>;
     pub fn save_file(name: &str, mime: &str, b64: &str);
     pub fn set_theme(t: &str);
 }

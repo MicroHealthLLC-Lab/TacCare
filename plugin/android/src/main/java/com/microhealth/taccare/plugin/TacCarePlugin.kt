@@ -8,12 +8,14 @@
 // Sealed data is a 12-byte nonce followed by ciphertext and tag.
 package com.microhealth.taccare.plugin
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -27,6 +29,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -37,6 +40,7 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -71,6 +75,7 @@ class ShareProvider : FileProvider()
 @InvokeArg class PdfArgs { lateinit var pdf: String }
 @InvokeArg class ShareArgs { lateinit var name: String; lateinit var mime: String; lateinit var data: String }
 @InvokeArg class HandlerArgs { lateinit var handler: Channel }
+@InvokeArg class MicArgs { var keep: Boolean = true }
 @InvokeArg class PathArgs { lateinit var path: String }
 @InvokeArg class AskArgs { lateinit var jpeg: String; lateinit var prompt: String }
 
@@ -133,6 +138,29 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
     } catch (e: Exception) { invoke.reject("No fingerprint or face is set up on this phone.", "unavailable") }
   }
 
+  /** ready, none (nothing added yet), weak (a face unlock Android does not trust with keys) or no. */
+  private fun bioState(): String {
+    val m = BiometricManager.from(activity)
+    return when (m.canAuthenticate(BIOMETRIC_STRONG)) {
+      BiometricManager.BIOMETRIC_SUCCESS -> "ready"
+      BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> if (m.canAuthenticate(BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS) "weak" else "none"
+      BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "busy"
+      else -> "no"
+    }
+  }
+
+  /** The phone's own screen for adding a finger or face. */
+  @Command
+  fun bioEnroll(invoke: Invoke) {
+    val tries = buildList {
+      if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, BIOMETRIC_STRONG))
+      else if (Build.VERSION.SDK_INT >= 28) @Suppress("DEPRECATION") add(Intent(Settings.ACTION_FINGERPRINT_ENROLL))
+      add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+      add(Intent(Settings.ACTION_SETTINGS))
+    }
+    if (tries.any { runCatching { activity.startActivity(it) }.isSuccess }) invoke.resolve() else invoke.reject("Open the phone's settings to add a fingerprint.")
+  }
+
   @Command
   fun bioOpen(invoke: Invoke) {
     try {
@@ -152,7 +180,7 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
         }
         override fun onAuthenticationError(code: Int, msg: CharSequence) = invoke.reject("", "cancelled")
       }
-      val info = BiometricPrompt.PromptInfo.Builder().setTitle("Unlock TacCare").setNegativeButtonText("Use PIN").setAllowedAuthenticators(BIOMETRIC_STRONG).setConfirmationRequired(false).build()
+      val info = BiometricPrompt.PromptInfo.Builder().setTitle("TacCare").setNegativeButtonText("Use PIN").setAllowedAuthenticators(BIOMETRIC_STRONG).setConfirmationRequired(false).build()
       BiometricPrompt(host, ContextCompat.getMainExecutor(activity), cb).authenticate(info, BiometricPrompt.CryptoObject(cipher))
     }
   }
@@ -188,7 +216,7 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject().apply {
       put("ram_mb", mem.totalMem / 1048576)
       put("free_mb", mem.availMem / 1048576)
-      put("bio", BiometricManager.from(activity).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS)
+      put("bio", bioState())
       put("online", net?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
       put("wifi", net?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true || net?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true)
       put("battery", if (level >= 0) level / 100.0 else -1.0)
@@ -293,6 +321,25 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   // ---- photo model ----
+
+  // Speech straight from the phone's recognition microphone. The web view's own capture is
+  // tuned for calls, and what it does to a voice makes the speech model guess.
+  private val ear = Ear()
+
+  @Command
+  fun micStart(invoke: Invoke) {
+    if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return invoke.reject("permission")
+    if (ear.start()) invoke.resolve() else invoke.reject("busy")
+  }
+
+  @Command
+  fun micLevel(invoke: Invoke) = invoke.resolve(JSObject().put("level", ear.level.toDouble()))
+
+  @Command
+  fun micStop(invoke: Invoke) {
+    val keep = invoke.parseArgs(MicArgs::class.java).keep
+    work.execute { invoke.resolve(JSObject().put("data", ear.stop().let { if (keep) Base64.encodeToString(it, Base64.NO_WRAP) else "" })) }
+  }
 
   @Command
   fun visionLoad(invoke: Invoke) = visionWork.execute {

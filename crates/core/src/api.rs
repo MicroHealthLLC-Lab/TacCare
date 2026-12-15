@@ -28,7 +28,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { theme: "day".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true }
+        Prefs { theme: "auto".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true }
     }
 }
 
@@ -64,7 +64,8 @@ pub struct Boot {
     pub state: String,
     pub device: String,
     pub prefs: Prefs,
-    pub bio_available: bool,
+    /// "ready", "none" (nothing added on the phone), "weak", "denied", "busy" or "no"
+    pub bio_state: String,
     pub platform: String,
     pub ram_mb: u32,
 }
@@ -135,4 +136,11 @@ pub struct Models {
     pub vision_loaded: bool,
     pub vision_mb: u32,
     pub note: String,
+}
+
+/// What dictation heard, and whether it is clear enough to fill a card from.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Said {
+    pub text: String,
+    pub sure: bool,
 }

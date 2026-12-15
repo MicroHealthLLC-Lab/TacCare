@@ -19,7 +19,10 @@ Offline-first casualty documentation for Tactical Combat Casualty Care, on iPhon
 
 Android 10 or later, 64-bit, 6 GB of memory or more. Download the APK from this repository's Releases page on the phone, open it, and allow installs from that source when asked. Use made-up patients only.
 
-- Dictation and scanning work at once, with no network.
+- Dictation and scanning work at once, with no network. Hold the phone close. What it hears goes on the card and the body; anything with no box on the card goes to the **Notes** tab.
+- Open with a face or fingerprint: the switch is on the home screen, on the lock screen, and in Settings, Security. The PIN always works too. Android face unlock counts only on phones where Android rates it as strong.
+- Light, dark, blackout, or match the phone: Settings, Display.
+- The built-in list of units is a starter list, not an official source. A unit you add is spelled the same way as the rest.
 - Photo descriptions need one 2.5 GB download over Wi-Fi: Menu, Settings, About.
 - Screenshots are blocked on purpose.
 

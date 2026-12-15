@@ -35,7 +35,7 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
     DEMO.with_borrow_mut(|d| {
         let s = |k: &str| a[k].as_str().unwrap_or_default().to_string();
         Ok(match cmd {
-            "boot" => json!(Boot { state: if d.pin.is_none() { "setup" } else if d.open { "open" } else { "locked" }.into(), device: "browser".into(), prefs: d.prefs.clone(), bio_available: false, platform: "browser".into(), ram_mb: 8192 }),
+            "boot" => json!(Boot { state: if d.pin.is_none() { "setup" } else if d.open { "open" } else { "locked" }.into(), device: "browser".into(), prefs: d.prefs.clone(), bio_state: "none".into(), platform: "browser".into(), ram_mb: 8192 }),
             "setup" => {
                 d.pin = Some(s("pin"));
                 d.open = true;
@@ -50,6 +50,8 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                     json!({"Wrong": {"left": 4}})
                 }
             }
+            "bio_state" => json!("none"),
+            "bio_enroll" => Value::Null,
             "lock" => {
                 d.open = false;
                 d.since_lock.clear();
@@ -116,7 +118,7 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
             "offload_now" => json!(0),
             "models" => json!(Models { note: "Models run only on a phone.".into(), ..Default::default() }),
             "sync_now" | "sync_test" => json!(SyncReport { message: "Sync needs the phone app.".into(), ..Default::default() }),
-            "transcribe" => json!("Gunshot wound right thigh, tourniquet right leg fourteen thirty-two, ketamine fifty IN, pulse one-twenty, he's responding to voice"),
+            "transcribe" => json!({"text": "Gunshot wound right thigh, tourniquet right leg fourteen thirty-two, ketamine fifty IN, pulse one-twenty, he's responding to voice", "sure": true}),
             "recognize" => json!(Seen::default()),
             "change_pin" => {
                 d.pin = Some(s("pin"));

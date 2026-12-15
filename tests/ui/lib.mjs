@@ -16,8 +16,8 @@ export async function open(browser, url, w = 390, h = 844, opts = {}) {
   await page.goto(url); return page;
 }
 export async function pin(page, p = "271828") { for (const d of p) await page.locator(".pin .keys button", { hasText: new RegExp(`^${d}$`) }).click(); }
+export async function choose(page, field, option, search) { await page.locator(".pick", { hasText: "" }).and(page.getByRole("button", { name: new RegExp(`^${field}:`) })).click(); if (search) await page.locator(".find input").fill(search); await page.locator(".picker").getByRole("option", { name: option, exact: false }).first().click(); }
 export async function setup(page) {
-  await page.getByLabel("Your name (Last, First)").fill("TEST, MEDIC"); await page.getByLabel("Last 4").fill("0001");
-  await page.getByRole("button", { name: "Medic", exact: true }).click(); await page.getByRole("button", { name: "Next: PIN" }).click();
-  await pin(page); await pin(page); await page.getByRole("button", { name: "Skip" }).click(); await page.getByRole("button", { name: "Start a casualty" }).waitFor();
+  await page.getByLabel("Your name").fill("TEST, MEDIC"); await page.getByLabel("Last 4").fill("0001"); await choose(page, "Role", "Medic"); await page.getByRole("button", { name: "Next" }).click();
+  await pin(page); await pin(page); await page.getByRole("button", { name: "Skip" }).click(); await page.getByRole("button", { name: /Open TacCare|PIN only/ }).click(); await page.getByRole("button", { name: "Start a casualty" }).waitFor();
 }

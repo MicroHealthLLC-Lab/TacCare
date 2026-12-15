@@ -505,7 +505,7 @@ pub fn parse(grid: &Grid, remembered: &HashMap<String, BTreeMap<usize, Field>>) 
                     None if SERVICES.contains(&v.to_uppercase().as_str()) => id.service = Some(v.to_uppercase()),
                     None => flag(Field::Service, v, "Service not recognized. Left blank.".into(), None),
                 },
-                Field::Unit => id.unit = Some(v.to_string()),
+                Field::Unit => id.unit = Some(crate::units::canon(v, [])).filter(|u| !u.is_empty()),
                 Field::Sex => match sex_of(v) {
                     Some(s) => id.sex = Some(s.into()),
                     None => flag(Field::Sex, v, "Sex not recognized. Left blank.".into(), None),

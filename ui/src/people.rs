@@ -1,11 +1,13 @@
 //! Who the casualty is, and the unit roster.
-use crate::{app::*, backend::call, icon, lens, mark, native};
+use crate::{app::*, backend::call, icon, lens, mark, native, pick::{self, PickField}};
 use base64::Engine;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
+use crate::talk::Dictate;
 use taccare_core::api::RosterSet;
+use taccare_core::spoken::Say;
 use taccare_core::content::{BLOOD_TYPES, SERVICES};
 use taccare_core::roster::{self, Field, Grid, Parsed, Person};
 use taccare_core::timers::form_date;
@@ -46,13 +48,13 @@ pub fn Identify() -> impl IntoView {
         a.record(Body::Identity { id });
     };
     let text = move |label: &'static str, get: fn(&Identity) -> Option<String>, put: fn(&mut Identity, String), numeric: bool| view! {
-        <label class="field"><span>{label}</span><input type="text" autocomplete="off" inputmode=if numeric { "numeric" } else { "text" } prop:value=move || a.card.with(|c| get(&c.identity).unwrap_or_default())
-            on:change=move |e| { let v = event_target_value(&e); if Some(v.trim().to_string()) != a.card.with_untracked(|c| get(&c.identity)) { set(put, v) } }/></label>
+        <div class="voiced"><label class="field"><span>{label}</span><input type="text" autocomplete="off" inputmode=if numeric { "numeric" } else { "text" } prop:value=move || a.card.with(|c| get(&c.identity).unwrap_or_default())
+            on:change=move |e| { let v = event_target_value(&e); if Some(v.trim().to_string()) != a.card.with_untracked(|c| get(&c.identity)) { set(put, v) } }/></label><Dictate kind=if numeric { Say::Digits } else { Say::Name } put=Callback::new(move |v| set(put, v))/></div>
     };
     let pick = move |opts: &'static [&'static str], get: fn(&Identity) -> Option<String>, put: fn(&mut Identity, String)| opts.iter().map(|s| mark(*s, move || if a.card.with(|c| get(&c.identity).as_deref() == Some(*s)) { "on" } else { "" }, move || set(put, (*s).into()))).collect_view();
     view! {
         <div class="inline">
-            <label class="field grow"><span>"Find on roster"</span><input type="search" autocomplete="off" placeholder="First letters of the name, or ID" on:input=move |e| { q.set(event_target_value(&e)); far.set(None); }/></label>
+            <div class="voiced grow"><label class="field"><span>"Find on roster"</span><input type="search" autocomplete="off" placeholder="Name or ID" prop:value=move || q.get() on:input=move |e| { q.set(event_target_value(&e)); far.set(None); }/></label><Dictate kind=Say::Text put=Callback::new(move |v| { q.set(v); far.set(None); })/></div>
             <button class="act scan" on:click=move |_| a.sheet.set(Some(Sheet::Scan))>{icon("scan")}"Scan"</button>
         </div>
         {move || {
@@ -83,13 +85,15 @@ pub fn Identify() -> impl IntoView {
             {text("Last name", |i| i.last.clone(), |i, v| i.last = Some(v.to_uppercase()), false)}
             {text("First name", |i| i.first.clone(), |i, v| i.first = Some(v.to_uppercase()), false)}
             {text("Last 4", |i| i.last4.clone(), |i, v| i.last4 = Some(v.chars().filter(char::is_ascii_digit).take(4).collect()), true)}
-            {text("DoD ID number", |i| i.dod_id.clone(), |i, v| i.dod_id = Some(v.chars().filter(char::is_ascii_digit).collect()), true)}
-            {text("Unit", |i| i.unit.clone(), |i, v| i.unit = Some(v), false)}
-            {text("Rank", |i| i.rank.clone(), |i, v| i.rank = Some(v.to_uppercase()), false)}
+            <PickField label="Rank" show=Signal::derive(move || a.card.with(|c| c.identity.rank.clone()).unwrap_or_default()) open=Callback::new(move |_| { let i = a.card.with_untracked(|c| c.identity.clone()); let s = i.service.unwrap_or_else(|| a.profile.with_untracked(|p| p.service.clone())); a.pick.set(Some(pick::ranks(i.rank.unwrap_or_default(), &s, Callback::new(move |v: Vec<String>| for r in v { set(|i, v| i.rank = Some(v.to_uppercase()), r) })))) })/>
+            <div class="span2">{text("DoD ID number", |i| i.dod_id.clone(), |i, v| i.dod_id = Some(v.chars().filter(char::is_ascii_digit).collect()), true)}</div>
+            <div class="span2"><PickField label="Unit" show=Signal::derive(move || a.card.with(|c| c.identity.unit.clone()).unwrap_or_default()) open=Callback::new(move |_| { let i = a.card.with_untracked(|c| c.identity.clone()); let s = i.service.unwrap_or_else(|| a.profile.with_untracked(|p| p.service.clone())); a.pick.set(Some(pick::unit(a, i.unit.unwrap_or_default(), &s, Callback::new(move |v: Vec<String>| for u in v { set(|i, v| i.unit = Some(v), u) })))) })/></div>
         </div>
         <h3>"Sex"</h3><div class="grid2">{pick(&["M", "F"], |i| i.sex.clone(), |i, v| i.sex = Some(v))}</div>
-        <h3>"Allergies"</h3><div class="grid3">{pick(&["NKDA", "Penicillin", "Sulfa", "Latex", "Cephalosporins"], |i| i.allergies.clone(), |i, v| i.allergies = Some(v))}</div>
-        {text("Other allergies", |i| i.allergies.clone(), |i, v| i.allergies = Some(v), false)}
+        <PickField label="Allergies" show=Signal::derive(move || a.card.with(|c| c.identity.allergies.clone()).unwrap_or_default()) hint="NKDA, or choose" open=Callback::new(move |_| {
+            let now = a.card.with_untracked(|c| c.identity.allergies.clone()).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            a.pick.set(Some(pick::allergies(now, Callback::new(move |v: Vec<String>| set(|i, v| i.allergies = Some(v), v.join(", "))))));
+        })/>
         <h3>"Blood type"<small>"not proof of type for transfusion"</small></h3><div class="grid4">{pick(BLOOD_TYPES, |i| i.blood.clone(), |i, v| i.blood = Some(v))}</div>
         <h3>"Service"</h3><div class="grid3">{pick(SERVICES, |i| i.service.clone(), |i, v| i.service = Some(v))}</div>
         {move || a.card.with(|c| !c.identity.is_empty()).then(|| view! { <button class="wide remove" on:click=move |_| a.record(Body::IdentityCleared)>"Wrong person: remove identity"</button> })}

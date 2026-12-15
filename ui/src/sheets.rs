@@ -1,8 +1,10 @@
 //! Panels that open over the card: one job each, closed by the same button.
-use crate::{app::*, body_view, icon, lens, mark, native, people, settings};
+use crate::{app::*, body_view, icon, lens, mark, native, people, pick::{self, PickField}, settings};
 use leptos::prelude::*;
 use taccare_core::body::{Region, Side};
 use taccare_core::content::*;
+use crate::talk::Dictate;
+use taccare_core::spoken::Say;
 use taccare_core::timers::resolve_hhmm;
 use taccare_core::*;
 
@@ -28,7 +30,6 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
         Sheet::Roster => "Unit roster".into(),
         Sheet::Settings => "Settings".into(),
         Sheet::Menu => "Menu".into(),
-        Sheet::Mechanism(_) => "Other mechanism".into(),
     };
     let full = matches!(sheet, Sheet::Camera | Sheet::Scan | Sheet::Roster | Sheet::Settings | Sheet::Handoff | Sheet::Receive | Sheet::Photo(_));
     let sensitive = matches!(sheet, Sheet::Identity | Sheet::Roster | Sheet::Handoff | Sheet::Timeline | Sheet::Photo(_));
@@ -56,7 +57,6 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
                     Sheet::Roster => view! { <people::RosterSheet/> }.into_any(),
                     Sheet::Settings => view! { <settings::Settings/> }.into_any(),
                     Sheet::Menu => view! { <Menu/> }.into_any(),
-                    Sheet::Mechanism(_) => view! { <OtherMechanism/> }.into_any(),
                 }}
             </div>
         </section>
@@ -65,6 +65,9 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
 
 pub fn pill_pack() -> Vec<(Option<Ms>, Body)> {
     PILL_PACK.iter().map(|p| (None, med(p))).collect()
+}
+fn class_of(name: &str) -> MedClass {
+    OTHER_MEDS.iter().chain(DRUG_NAMES).find(|d| d.0 == name).map(|d| d.1).or_else(|| MEDS.iter().find(|m| m.name == name).map(|m| m.class)).unwrap_or(MedClass::Other)
 }
 fn med(p: &MedPick) -> Body {
     Body::Med { class: p.class, name: p.name.into(), dose: Some(p.dose.into()), unit: Some(p.unit.into()), route: Some(p.route.into()) }
@@ -78,43 +81,25 @@ fn Menu() -> impl IntoView {
     view! {
         <div class="list">
             {has.then(|| view! {
-                <button on:click=go(Sheet::Handoff)>"Hand off this casualty"<small>"MIST, QR code, PDF, copy to paper"</small></button>
-                <button on:click=go(Sheet::Timeline)>"Timeline"<small>"Every entry, with who and when"</small></button>
-                <button on:click=move |_| { let closed = a.card.with_untracked(|c| c.closed); a.record(if closed { Body::Reopened } else { Body::Closed }); a.sheet.set(None) }>{if a.card.with_untracked(|c| c.closed) { "Reopen this card" } else { "Close this card" }}<small>"A closed card can be removed from the phone after it syncs"</small></button>
+                <button on:click=go(Sheet::Handoff)>{icon("send")}<span>"Hand off this casualty"<small>"MIST, QR code, PDF, copy to paper"</small></span></button>
+                <button on:click=go(Sheet::Timeline)>{icon("clock")}<span>"Timeline"<small>"Every entry, with who and when"</small></span></button>
+                <button on:click=move |_| { let closed = a.card.with_untracked(|c| c.closed); a.record(if closed { Body::Reopened } else { Body::Closed }); a.sheet.set(None) }>{icon("done")}<span>{if a.card.with_untracked(|c| c.closed) { "Reopen this card" } else { "Close this card" }}<small>"A closed card can be removed from the phone after it syncs"</small></span></button>
             })}
-            <button on:click=go(Sheet::Receive)>"Receive a casualty"<small>"Scan another phone's code"</small></button>
+            <button on:click=go(Sheet::Receive)>{icon("receive")}<span>"Receive a casualty"<small>"Scan another phone's code"</small></span></button>
             {move || { let closed: Vec<_> = a.recs.with(|r| r.iter().filter_map(|r| { let c = Card::build(&r.events); c.closed.then(|| (r.id.clone(), r.number, c.identity.display())) }).collect()); (!closed.is_empty()).then(|| view! {
                 <h3>"Closed cards"</h3>{closed.into_iter().map(|(id, n, name)| view! { <button on:click=move |_| { a.cur.set(Some(id.clone())); a.sheet.set(None) }>{format!("C{n} {}", name.unwrap_or_else(|| "Unidentified".into()))}</button> }).collect_view()}
             }) }}
-            <button on:click=go(Sheet::Roster)>"Unit roster"<small>{move || { let n: usize = a.rosters.with(|r| r.iter().map(|r| r.people.len()).sum()); if n == 0 { "None loaded".to_string() } else { format!("{n} people loaded") } }}</small></button>
-            <button on:click=go(Sheet::Settings)>"Settings"<small>"Sync, storage, display, security, emergency wipe"</small></button>
-            <button on:click=move |_| a.lock()>"Lock"</button>
+            <button on:click=go(Sheet::Roster)>{icon("people")}<span>"Unit roster"<small>{move || { let n: usize = a.rosters.with(|r| r.iter().map(|r| r.people.len()).sum()); if n == 0 { "None loaded".to_string() } else { format!("{n} people loaded") } }}</small></span></button>
+            <button on:click=go(Sheet::Settings)>{icon("settings")}<span>"Settings"<small>"Sync, storage, display, security, emergency wipe"</small></span></button>
+            <button on:click=move |_| a.lock()>{icon("lock")}<span>"Lock"</span></button>
         </div>
-    }
-}
-
-#[component]
-fn OtherMechanism() -> impl IntoView {
-    let a = app();
-    let t = RwSignal::new(String::new());
-    view! {
-        <form on:submit=move |e| { e.prevent_default(); let v = t.get_untracked(); a.record(Body::Mechanism { value: Mechanism::Other, on: true, text: (!v.trim().is_empty()).then(|| v.trim().to_string()) }); a.sheet.set(None) }>
-            <label class="field"><span>"What happened"</span><input type="text" autofocus on:input=move |e| t.set(event_target_value(&e))/></label>
-            <button class="wide" type="submit">"Save"</button>
-        </form>
     }
 }
 
 #[component]
 pub fn NoteBox() -> impl IntoView {
     let a = app();
-    let t = RwSignal::new(String::new());
-    view! {
-        <form class="typed" on:submit=move |e| { e.prevent_default(); let v = t.get_untracked(); if !v.trim().is_empty() { a.record(Body::Note { text: v.trim().into() }); t.set(String::new()); } }>
-            <input type="text" placeholder="Add a note" aria-label="Add a note" prop:value=move || t.get() on:input=move |e| t.set(event_target_value(&e))/>
-            <button type="submit">"Add"</button>
-        </form>
-    }
+    view! { <button class="wide plain" on:click=move |_| a.pick.set(Some(pick::notes(Callback::new(move |v: Vec<String>| for n in v { a.record(Body::Note { text: n }); }))))>"Add a note"</button> }
 }
 
 #[component]
@@ -186,8 +171,8 @@ fn Entry(id: String) -> impl IntoView {
             <div class="entry-time"><b>{a.time(at)}</b>
                 <div>{[(-10, "-10"), (-5, "-5"), (-1, "-1"), (1, "+1")].map(|(m, t)| view! { <button on:click=move |_| swap(Some(at + m * 60_000), None)>{t}</button> })}</div>
             </div>
-            <form class="typed" on:submit=move |ev| { ev.prevent_default(); let d: String = typed.get_untracked().chars().filter(char::is_ascii_digit).collect(); if let Some(h) = d.parse::<u16>().ok().filter(|h| d.len() == 4 && h / 100 < 24 && h % 100 < 60) { swap(Some(resolve_hhmm(h, now_ms(), a.offset().unwrap_or(0))), None); typed.set(String::new()); } }>
-                <input type="text" inputmode="numeric" maxlength="5" placeholder="Set time, such as 1432" aria-label="Set time" prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev))/><button type="submit">"Set"</button>
+            <form class="typed" on:submit=move |ev| { ev.prevent_default(); let d: String = typed.get_untracked().chars().filter(char::is_ascii_digit).collect(); if let Some(h) = d.parse::<u16>().ok().filter(|h| d.len() == 4 && h / 100 < 24 && h % 100 < 60) { swap(Some(resolve_hhmm(h, now_ms(), a.offset().unwrap_or(0))), None); typed.set(String::new()); } else { native::buzz(60); a.error.set(Some("Enter the time as four digits, such as 1432.".into())) } }>
+                <div class="voiced grow"><input type="text" inputmode="numeric" maxlength="5" placeholder="Set time, such as 1432" aria-label="Set time" prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev))/><Dictate kind=Say::Digits put=Callback::new(move |v| typed.set(v))/></div><button type="submit">"Set"</button>
             </form>
             {extra}
             <button class="wide remove" on:click=move |_| { a.void(vec![gone.clone()]); a.sheet.set(None) }>"Remove this entry"</button>
@@ -236,7 +221,7 @@ fn VitalsPad() -> impl IntoView {
             <div class="avpu">{Avpu::ALL.map(|v| view! { <button class:on=move || avpu.get() == Some(v) on:click=move |_| { native::buzz(10); avpu.set(if avpu.get_untracked() == Some(v) { None } else { Some(v) }) }><b>{v.letter()}</b><small>{v.word()}</small></button> })}</div>
             <div class="keys">
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(|d| view! { <button on:click=move |_| key(d)>{d.to_string()}</button> })}
-                <button class="fn" on:click=move |_| { vals.update(|v| { v[at.get_untracked()].pop(); }) }>"Delete"</button>
+                <button class="fn" disabled=move || vals.with(|v| v[at.get()].is_empty()) on:click=move |_| { vals.update(|v| { v[at.get_untracked()].pop(); }) }>"Delete"</button>
                 <button on:click=move |_| key('0')>"0"</button>
                 <button class="fn" on:click=move |_| at.update(|i| *i = (*i + 1) % 5)>"Next"</button>
             </div>
@@ -263,7 +248,7 @@ pub fn Meds(class: Option<MedClass>) -> impl IntoView {
             None => groups.push((p.name, vec![p])),
         }
     }
-    let others: Vec<(&'static str, MedClass)> = OTHER_MEDS.iter().copied().filter(|o| class.is_none_or(|c| c == o.1)).collect();
+    let no_drug = RwSignal::new(false);
     view! {
         {(class != Some(MedClass::Antibiotic) && class != Some(MedClass::Other)).then(|| view! { <button class="wide" on:click=move |_| { a.record_all(pill_pack(), Method::Tap, true); a.sheet.set(None) }>"Combat pill pack taken"<small>"Acetaminophen 1300 mg, meloxicam 15 mg, suzetrigine 100 mg"</small></button> })}
         {groups.into_iter().map(|(name, picks)| view! {
@@ -271,16 +256,13 @@ pub fn Meds(class: Option<MedClass>) -> impl IntoView {
             <div class="grid2">{picks.into_iter().map(|p| view! { <button class=format!("dose r-{}", p.route.to_lowercase()) on:click=move |_| done(med(p))><b>{format!("{} {}", p.dose, p.unit)}</b><span>{p.route}</span></button> }).collect_view()}</div>
         }).collect_view()}
         <h3>"Another drug or dose"</h3>
-        <div class="grid3">
-            {others.into_iter().map(|(n, c)| mark(n, move || if custom.with(|x| x.as_ref().is_some_and(|x| x.0 == n)) { "on" } else { "" }, move || custom.set(Some((n.into(), c))))).collect_view()}
-        </div>
-        <label class="field"><span>"Drug name"</span><input type="text" prop:value=move || custom.get().map(|c| c.0).unwrap_or_default() on:input=move |e| custom.set(Some((event_target_value(&e), class.unwrap_or(MedClass::Other))))/></label>
-        <div class="inline">
-            <label class="field"><span>"Dose"</span><input type="text" inputmode="decimal" on:input=move |e| dose.set(event_target_value(&e))/></label>
+        <PickField label="Drug" show=Signal::derive(move || custom.get().map(|c| c.0).unwrap_or_default()) hint="Search or add" bad=Signal::derive(move || no_drug.get() && custom.with(Option::is_none)) open=Callback::new(move |_| a.pick.set(Some(pick::drugs(class, Callback::new(move |v: Vec<String>| for n in v { let c = class.unwrap_or_else(|| class_of(&n)); custom.set(Some((n, c))) })))))/>
+        <div class="dose-row">
+            <div class="voiced dose-in"><label class="field"><span>"Dose"</span><input type="text" inputmode="decimal" prop:value=move || dose.get() on:input=move |e| dose.set(event_target_value(&e))/></label><Dictate kind=Say::Amount put=Callback::new(move |v| dose.set(v))/></div>
             {["mg", "mcg", "g", "ml"].map(|u| mark(u, move || if unit.get() == u { "on" } else { "" }, move || unit.set(u)))}
         </div>
-        <p class="lbl">"Tap the route to save"</p>
-        <div class="grid3">{ROUTES.iter().map(|r| view! { <button class="act" on:click=move |_| if let Some((name, class)) = custom.get_untracked().filter(|c| !c.0.trim().is_empty()) { let d = dose.get_untracked().trim().to_string(); done(Body::Med { class, name: name.trim().into(), unit: (!d.is_empty()).then(|| unit.get_untracked().into()), dose: (!d.is_empty()).then_some(d), route: Some((*r).into()) }) }>{*r}</button> }).collect_view()}</div>
+        <p class="lbl" class:need=move || no_drug.get() && custom.with(Option::is_none) role="status">{move || if no_drug.get() && custom.with(Option::is_none) { "Choose the drug first" } else { "Tap the route to save" }}</p>
+        <div class="grid3">{ROUTES.iter().map(|r| view! { <button class="act" on:click=move |_| if let Some((name, class)) = custom.get_untracked().filter(|c| !c.0.trim().is_empty()) { let d = dose.get_untracked().trim().to_string(); done(Body::Med { class, name: name.trim().into(), unit: (!d.is_empty()).then(|| unit.get_untracked().into()), dose: (!d.is_empty()).then_some(d), route: Some((*r).into()) }) } else { native::buzz(60); no_drug.set(true) }>{*r}</button> }).collect_view()}</div>
     }
 }
 

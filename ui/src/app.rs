@@ -43,7 +43,6 @@ pub enum Sheet {
     Roster,
     Settings,
     Menu,
-    Mechanism(String),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -68,12 +67,21 @@ pub struct App {
     pub sheet: RwSignal<Option<Sheet>>,
     pub toast: RwSignal<Option<Toast>>,
     pub error: RwSignal<Option<String>>,
+    pub pick: RwSignal<Option<crate::pick::Pick>>,
+    /// Units added on this phone.
+    pub units: RwSignal<Vec<String>>,
     pub rosters: RwSignal<Vec<RosterSet>>,
     pub now: RwSignal<Ms>,
     pub heard: RwSignal<Option<Heard>>,
     pub heard_text: RwSignal<String>,
     pub mic: RwSignal<Mic>,
     pub level: RwSignal<f64>,
+    /// Which page of the card: front, treatments, notes.
+    pub side: RwSignal<u8>,
+    /// Heard, but not clearly enough to trust.
+    pub unsure: RwSignal<Option<String>>,
+    /// The text box being dictated into, and whether it is still listening.
+    pub saying: RwSignal<Option<(u32, bool)>>,
     pub sync: RwSignal<SyncReport>,
     pub syncing: RwSignal<bool>,
     pub last_touch: StoredValue<Ms>,
@@ -125,12 +133,17 @@ impl App {
             sheet: RwSignal::new(None),
             toast: RwSignal::new(None),
             error: RwSignal::new(None),
+            pick: RwSignal::new(None),
+            units: RwSignal::new(Vec::new()),
             rosters: RwSignal::new(Vec::new()),
             now: RwSignal::new(now_ms()),
             heard: RwSignal::new(None),
             heard_text: RwSignal::new(String::new()),
             mic: RwSignal::new(Mic::Off),
             level: RwSignal::new(0.0),
+            side: RwSignal::new(0),
+            unsure: RwSignal::new(None),
+            saying: RwSignal::new(None),
             sync: RwSignal::new(SyncReport::default()),
             syncing: RwSignal::new(false),
             last_touch: StoredValue::new(now_ms()),
@@ -165,10 +178,43 @@ impl App {
     }
 
     /// After unlock: profile, roster and every record.
+    pub fn bio_state(self) -> String {
+        self.boot.with(|b| b.bio_state.clone())
+    }
+    /// A finger or face may have been added in the phone's settings since we last looked.
+    pub fn look_again(self) {
+        spawn_local(async move {
+            if let Ok(s) = call::<String>("bio_state", json!({})).await {
+                if self.boot.with_untracked(|b| b.bio_state != s) {
+                    self.boot.update(|b| b.bio_state = s);
+                }
+            }
+        });
+    }
+    /// Turn face or fingerprint unlock on or off. Needs TacCare to be open.
+    pub async fn set_bio(self, on: bool) -> bool {
+        match call::<bool>("set_bio", json!({"on": on})).await {
+            Ok(v) => {
+                self.set_prefs(|p| p.bio = v);
+                native::buzz(40);
+                true
+            }
+            Err(e) => {
+                if e != "Cancelled." {
+                    self.error.set(Some(e));
+                }
+                false
+            }
+        }
+    }
     pub async fn enter(self) {
         if let Ok(Some(p)) = call::<Option<Profile>>("secret_get", json!({"k": "profile"})).await {
             self.profile.set(p);
         }
+        if let Ok(Some(u)) = call::<Option<Vec<String>>>("secret_get", json!({"k": "units"})).await {
+            self.units.set(u);
+        }
+        self.add_unit(&self.profile.with_untracked(|p| p.unit.clone()));
         if let Ok(Some(r)) = call::<Option<Vec<RosterSet>>>("secret_get", json!({"k": "roster"})).await {
             let now = now_ms();
             let live: Vec<RosterSet> = r.iter().filter(|r| r.expires > now).cloned().collect();
@@ -363,6 +409,29 @@ impl App {
         self.send("secret_put", json!({"k": "roster", "v": r}));
     }
 
+    /// Every unit this phone knows besides the starter list, most specific source first.
+    pub fn known_units(self) -> (Vec<String>, Vec<String>) {
+        let own = self.units.get_untracked();
+        let mut roster: Vec<String> = self.rosters.with_untracked(|r| r.iter().flat_map(|r| &r.people).filter_map(|p| p.identity.unit.clone()).collect());
+        roster.sort();
+        roster.dedup();
+        roster.retain(|u| !own.contains(u));
+        (own, roster)
+    }
+    pub fn add_unit(self, u: &str) {
+        let known = self.known_units();
+        // Before setup is done there is no store; the profile brings its unit along afterwards.
+        if u.is_empty() || self.gate.get_untracked() == Gate::Setup && self.profile.with_untracked(|p| p.id.is_empty()) || known.0.iter().chain(&known.1).any(|k| k == u) || taccare_core::units::STARTER.iter().any(|s| s.name == u) {
+            return;
+        }
+        self.units.update(|v| v.insert(0, u.into()));
+        self.send("secret_put", json!({"k": "units", "v": self.units.get_untracked()}));
+    }
+    pub fn drop_unit(self, u: &str) {
+        self.units.update(|v| v.retain(|x| x != u));
+        self.send("secret_put", json!({"k": "units", "v": self.units.get_untracked()}));
+    }
+
     pub fn lock(self) {
         spawn_local(async move {
             let _ = call::<()>("lock", json!({})).await;
@@ -372,6 +441,8 @@ impl App {
             self.profile.set(Profile::default());
             self.heard.set(None);
             self.sheet.set(None);
+            self.pick.set(None);
+            self.units.set(Vec::new());
             self.toast.set(None);
             self.fire.set(false);
             self.gate.set(Gate::Locked);
@@ -383,6 +454,8 @@ impl App {
         self.recs.set(Vec::new());
         self.cur.set(None);
         self.rosters.set(Vec::new());
+        self.units.set(Vec::new());
+        self.pick.set(None);
         self.profile.set(Profile::default());
         self.sheet.set(None);
         self.toast.set(None);

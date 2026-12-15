@@ -10,6 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown
+      - run: scripts/check-commands.sh
       - run: cargo test --workspace --locked
       - run: cargo build -p taccare-core --target wasm32-unknown-unknown --locked
   screens:

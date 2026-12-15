@@ -14,8 +14,8 @@ try {
     assert.deepEqual(p.errors, []); await p.context().close(); console.log(`ok  ${w}x${h}`);
   }
   const p = await open(b, url); p.setDefaultTimeout(8000); await setup(p);
-  await btn(p, "Menu").click(); await btn(p, /^Unit roster/).click(); await p.locator("input[type=file]").setInputFiles(`${ROSTER}/roster-example.xlsx`); await btn(p, "Load 4").click(); await p.locator(".sheet > header .tool").click();
-  await btn(p, "Start a casualty").click(); await btn(p, /Add identity/).click(); await p.getByPlaceholder(/First letters/).fill("test-a"); await p.locator(".person").first().click();
+  await btn(p, "Menu").click(); await p.locator(".sheet").getByRole("button", { name: /^Unit roster/ }).click(); await p.locator("input[type=file]").setInputFiles(`${ROSTER}/roster-example.xlsx`); await btn(p, "Load 4").click(); await p.locator(".sheet > header .tool").click();
+  await btn(p, "Start a casualty").click(); await btn(p, /Add identity/).click(); await p.getByPlaceholder("Name or ID").fill("test-a"); await p.locator(".person").first().click();
   await p.getByText("TEST-ADAMS, JORDAN").first().waitFor(); console.log("ok  roster import fills the card");
   const mic = btn(p, /Hold to talk/); await mic.dispatchEvent("pointerdown"); await p.waitForTimeout(800); await mic.dispatchEvent("pointerup"); await p.locator(".unsure-row").first().waitFor();
   assert.match(await p.locator("body").innerText(), /to confirm/); await btn(p, "Confirm all").click(); assert.doesNotMatch(await p.locator("body").innerText(), /\d+ to confirm/); console.log("ok  dictation waits for confirmation");

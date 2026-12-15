@@ -136,8 +136,8 @@ fn Storage() -> impl IntoView {
 fn Display() -> impl IntoView {
     let a = app();
     view! {
-        <h3>"Screen"</h3>
-        <div class="grid3">{[("day", "Day"), ("night", "Night"), ("blackout", "Blackout")].map(|(k, t)| mark(t, move || if a.prefs.with(|p| p.theme == k) { "on" } else { "" }, move || a.set_prefs(|p| p.theme = k.into())))}</div>
+        <h3>"Appearance"</h3>
+        <div class="grid2">{[("auto", "Match phone"), ("day", "Light"), ("night", "Dark"), ("blackout", "Blackout")].map(|(k, t)| mark(t, move || if a.prefs.with(|p| p.theme == k) { "on" } else { "" }, move || a.set_prefs(|p| p.theme = k.into())))}</div>
         <p class="hint">"Blackout is dim red on black. It has not been tested with night-vision devices."</p>
         <h3>"Time"</h3>
         <div class="grid2">{mark("Local (L)", move || if a.prefs.with(|p| !p.zulu) { "on" } else { "" }, move || a.set_prefs(|p| p.zulu = false))}{mark("Zulu (Z)", move || if a.prefs.with(|p| p.zulu) { "on" } else { "" }, move || a.set_prefs(|p| p.zulu = true))}</div>
@@ -163,10 +163,7 @@ fn Security() -> impl IntoView {
         } else { first.set_value(String::new()); note.set("Those did not match. Enter a new PIN.".into()); }
     });
     view! {
-        {move || a.boot.with(|b| b.bio_available).then(|| mark("Unlock with face or fingerprint", move || if a.prefs.with(|p| p.bio) { "on" } else { "" }, move || {
-            let on = !a.prefs.with_untracked(|p| p.bio);
-            spawn_local(async move { match call::<bool>("set_bio", json!({"on": on})).await { Ok(v) => a.set_prefs(|p| p.bio = v), Err(e) => a.error.set(Some(e)) } });
-        }))}
+        <crate::gate::BioSwitch/>
         {toggle(a, "Capture risk: PIN only until I turn this off", |p| p.capture_risk, |p, v| p.capture_risk = v)}
         {toggle(a, "Block screenshots", |p| p.block_screenshots, |p, v| p.block_screenshots = v)}
         <h3>"Lock after"</h3>

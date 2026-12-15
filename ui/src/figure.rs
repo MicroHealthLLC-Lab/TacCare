@@ -26,6 +26,7 @@ pub fn Figure(view: View, #[prop(into)] on_pick: Callback<Region>) -> impl IntoV
     view! {
         <svg class="figure" viewBox="22 2 156 372" role="group" aria-label=if front { "Body, front" } else { "Body, back" }>
             <defs>
+                <linearGradient id="skin" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="374"><stop offset="0" class="skin-a"/><stop offset="1" class="skin-b"/></linearGradient>
                 <pattern id="burn" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                     <rect width="5" height="5" class="burn-bg"/><rect width="2" height="5" class="burn-line"/>
                 </pattern>

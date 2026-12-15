@@ -3290,6 +3290,7 @@ dependencies = [
 name = "taccare-speech"
 version = "0.1.0"
 dependencies = [
+ "taccare-core",
  "whisper-rs",
 ]
 

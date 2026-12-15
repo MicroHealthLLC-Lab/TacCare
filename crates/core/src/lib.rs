@@ -12,7 +12,9 @@ pub mod model;
 pub mod pdf;
 pub mod photo;
 pub mod roster;
+pub mod spoken;
 pub mod timers;
+pub mod units;
 pub mod voice;
 
 pub use card::Card;

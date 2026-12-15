@@ -5,7 +5,6 @@ edition = "2021"
 publish = false
 
 [dependencies]
+taccare-core = { path = "../core" }
 whisper-rs = { version = "0.16.0", default-features = false }
 
-[dev-dependencies]
-taccare-core = { path = "../core" }

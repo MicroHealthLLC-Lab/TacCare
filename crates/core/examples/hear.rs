@@ -1,0 +1,1 @@
+fn main() { for l in std::io::stdin().lines() { let l = l.unwrap(); let h = taccare_core::voice::parse(&l); println!("\n> {l}"); for i in &h.items { println!("   {:?} need={:?} t={:?}", i.body, i.need, i.hhmm); } println!("   notes={:?}", h.notes); } }

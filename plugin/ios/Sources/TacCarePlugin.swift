@@ -165,6 +165,26 @@ class TacCarePlugin: Plugin {
     }
   }
 
+  /// ready, none (nothing added yet), denied (turned off for TacCare) or no.
+  private func bioState() -> String {
+    var err: NSError?
+    if LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) { return "ready" }
+    switch err?.code {
+    case LAError.biometryLockout.rawValue: return "ready"
+    case LAError.biometryNotEnrolled.rawValue, LAError.passcodeNotSet.rawValue: return "none"
+    case LAError.biometryNotAvailable.rawValue: return LAContext().biometryType == .none ? "no" : "denied"
+    default: return "no"
+    }
+  }
+
+  /// iOS opens only TacCare's own page in Settings, where Face ID can be allowed.
+  @objc public func bioEnroll(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+      invoke.resolve()
+    }
+  }
+
   // MARK: the phone
 
   @objc public func info(_ invoke: Invoke) throws {
@@ -174,7 +194,7 @@ class TacCarePlugin: Plugin {
       invoke.resolve([
         "ram_mb": Int(p.physicalMemory / 1_048_576),
         "free_mb": Int(os_proc_available_memory() / 1_048_576),
-        "bio": LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
+        "bio": self.bioState(),
         "online": self.path?.status == .satisfied,
         "wifi": self.path?.usesInterfaceType(.wifi) == true || self.path?.usesInterfaceType(.wiredEthernet) == true,
         "battery": Double(d.batteryLevel),

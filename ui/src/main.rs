@@ -7,6 +7,7 @@ mod gate;
 mod lens;
 mod native;
 mod people;
+mod pick;
 mod settings;
 mod sheets;
 mod talk;
@@ -34,6 +35,16 @@ pub fn icon(name: &'static str) -> impl IntoView {
         "flip" => "M4 8h13l-3-3M20 16H7l3 3",
         "lock" => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
         "back" => "M14 5l-7 7 7 7",
+        "down" => "M6 9l6 6 6-6",
+        "check" => "M5 12.5l4.5 4.5L19 7.5",
+        "search" => "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5",
+        "send" => "M4 12h13M12 6l6 6-6 6",
+        "receive" => "M12 4v11M6.5 10.5L12 16l5.5-5.5M5 20h14",
+        "clock" => "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2",
+        "people" => "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 11a2.5 2.5 0 1 0-1-4.8M16.5 14c2.4.2 4 1.900 4 4.500",
+        "settings" => "M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+        "done" => "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.500 12.200l2.500 2.500 4.500-5",
+        "finger" => "M6 11a6 6 0 0 1 12 0v2M9 20c-1.500-2-2-4.500-2-7M12 11v3c0 2.500.6 4.500 1.800 6M9.500 12a2.500 2.500 0 0 1 5 0v2.500c0 1.600.4 3 1.200 4.200",
         _ => "",
     };
     view! { <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=d/></svg> }
@@ -66,10 +77,19 @@ fn Root() -> impl IntoView {
         if a.gate.get_untracked() == Gate::Open && idle > 0 && now - a.last_touch.get_value() > idle && a.mic.get_untracked() == Mic::Off {
             a.lock();
         }
+        // Android does not always say that the person is back from the phone's settings.
+        if now / 1000 % 3 == 0 && a.boot.with_untracked(|b| gate::can_add(&b.bio_state)) {
+            a.look_again();
+        }
         if a.gate.get_untracked() == Gate::Open && now / 1000 % 30 == 0 && !a.prefs.with_untracked(|p| p.radio_silent) {
             a.sync_now(true);
         }
     });
+    // Back from the phone's settings, perhaps with a new fingerprint.
+    let back = Closure::<dyn Fn()>::new(move || a.look_again());
+    let _ = window().add_event_listener_with_callback("focus", back.as_ref().unchecked_ref());
+    let _ = document().add_event_listener_with_callback("visibilitychange", back.as_ref().unchecked_ref());
+    back.forget();
     let _ = window().set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), 1000);
     tick.forget();
     Effect::new(move |_| {
@@ -87,6 +107,7 @@ fn Root() -> impl IntoView {
                 (Gate::Open, false) => view! { <Shell/> }.into_any(),
             }}
             {move || a.sheet.get().map(|s| view! { <sheets::SheetHost sheet=s/> })}
+            {move || a.pick.get().map(|p| view! { <pick::PickHost pick=p/> })}
             {move || a.error.get().map(|e| view! {
                 <div class="alert" role="alert"><span>{e}</span><button on:click=move |_| a.error.set(None)>"Close"</button></div>
             })}
@@ -139,9 +160,16 @@ fn Empty() -> impl IntoView {
     let a = app();
     view! {
         <div class="empty">
-            <button class="big" on:click=move |_| a.next_casualty()>{icon("plus")}"Start a casualty"</button>
-            <button class="plain-lg" on:click=move |_| a.sheet.set(Some(Sheet::Receive))>"Receive one from another phone"</button>
-            {move || a.rosters.with(|r| r.is_empty()).then(|| view! { <button class="plain-lg" on:click=move |_| a.sheet.set(Some(Sheet::Roster))>"Load your unit roster"</button> })}
+            <div class="hello"><b>{move || a.profile.with(|p| p.name.clone())}</b><span>{move || a.profile.with(|p| { let r = taccare_core::content::ROLES.iter().find(|r| r.0 == p.role).map_or("", |r| r.1); [r, p.unit.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ") })}</span></div>
+            <button class="blank-card" on:click=move |_| a.next_casualty()>
+                <i class="punch" aria-hidden="true"></i><span class="rules" aria-hidden="true"></span>
+                <span class="go">{icon("plus")}"Start a casualty"</span>
+            </button>
+            {move || (!a.prefs.with(|p| p.bio) && a.bio_state() != "no" && !a.bio_state().is_empty()).then(|| view! { <gate::BioSwitch/> })}
+            <div class="list">
+                <button on:click=move |_| a.sheet.set(Some(Sheet::Receive))>{icon("receive")}<span>"Receive a casualty"<small>"From another phone"</small></span></button>
+                <button on:click=move |_| a.sheet.set(Some(Sheet::Roster))>{icon("people")}<span>"Unit roster"<small>{move || { let n: usize = a.rosters.with(|r| r.iter().map(|r| r.people.len()).sum()); if n == 0 { "None loaded. With one, a name is one tap.".to_string() } else { format!("{n} people loaded") } }}</small></span></button>
+            </div>
         </div>
     }
 }
