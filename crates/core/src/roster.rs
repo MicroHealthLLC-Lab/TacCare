@@ -833,3 +833,44 @@ pub fn parse_best(grids: &[(String, Grid)], remembered: &HashMap<String, BTreeMa
         .filter(|(_, p)| !p.rows.is_empty())
         .max_by_key(|(i, p)| (p.rows.len() * p.mapping.values().filter(|f| **f != Field::Index).count(), usize::MAX - i))
 }
+
+/// Recognized text with positions, from a photo or PDF, to rows and columns.
+pub fn grid_from_boxes(lines: &[crate::api::Line]) -> Grid {
+    let mut l: Vec<&crate::api::Line> = lines.iter().filter(|l| !l.text.trim().is_empty()).collect();
+    l.sort_by(|a, b| (a.y + a.h / 2.0).total_cmp(&(b.y + b.h / 2.0)));
+    let mut rows: Vec<Vec<&crate::api::Line>> = Vec::new();
+    for b in l {
+        let mid = b.y + b.h / 2.0;
+        match rows.last_mut() {
+            Some(r) if (r.iter().map(|x| x.y + x.h / 2.0).sum::<f32>() / r.len() as f32 - mid).abs() < b.h * 0.6 => r.push(b),
+            _ => rows.push(vec![b]),
+        }
+    }
+    // A column is a stretch of the page that text touches; the gaps between are white on
+    // nearly every row. Titles that span the page are left out of the measurement.
+    let most = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let mut spans: Vec<(f32, f32)> = rows.iter().filter(|r| r.len() * 2 > most).flatten().map(|b| (b.x, b.x + b.w)).collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut cols: Vec<(f32, f32)> = Vec::new();
+    for s in spans {
+        match cols.last_mut() {
+            Some(c) if s.0 < c.1 => c.1 = c.1.max(s.1),
+            _ => cols.push(s),
+        }
+    }
+    rows.into_iter()
+        .map(|mut r| {
+            r.sort_by(|a, b| a.x.total_cmp(&b.x));
+            let mut out = vec![String::new(); cols.len().max(1)];
+            for b in r {
+                let mid = b.x + b.w / 2.0;
+                let i = cols.iter().enumerate().min_by(|a, c| ((a.1 .0 + a.1 .1) / 2.0 - mid).abs().total_cmp(&((c.1 .0 + c.1 .1) / 2.0 - mid).abs())).map_or(0, |(i, _)| i);
+                if !out[i].is_empty() {
+                    out[i].push(' ');
+                }
+                out[i].push_str(b.text.trim());
+            }
+            out
+        })
+        .collect()
+}

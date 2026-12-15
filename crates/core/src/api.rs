@@ -1,0 +1,136 @@
+//! Types shared by the app shell and the screen code.
+use crate::model::*;
+use crate::roster::Person;
+use serde::{Deserialize, Serialize};
+
+/// Readable while locked, so nothing here may describe a person.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub theme: String,
+    pub zulu: bool,
+    pub lefty: bool,
+    /// Under-fire quadrants as seen from the casualty's head.
+    pub from_head: bool,
+    pub mode: String,
+    pub tq_type: String,
+    pub relock_min: u32,
+    pub limit_mb: u32,
+    pub radio_silent: bool,
+    pub wifi_only: bool,
+    pub photo_ai: bool,
+    /// Biometrics off until the next PIN.
+    pub capture_risk: bool,
+    pub bio: bool,
+    pub remove_after_days: u32,
+    pub block_screenshots: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs { theme: "day".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub last4: String,
+    pub role: String,
+    pub service: String,
+    pub unit: String,
+}
+
+impl Profile {
+    pub fn author(&self) -> Author {
+        let role = crate::content::ROLES.iter().find(|(k, _)| *k == self.role).map_or("Other", |(_, v)| v);
+        Author { id: self.id.clone(), name: self.name.clone(), role: role.into(), verified: true }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RosterSet {
+    pub name: String,
+    pub loaded: Ms,
+    pub expires: Ms,
+    pub people: Vec<Person>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Boot {
+    /// "setup", "locked" or "open"
+    pub state: String,
+    pub device: String,
+    pub prefs: Prefs,
+    pub bio_available: bool,
+    pub platform: String,
+    pub ram_mb: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Rec {
+    pub id: String,
+    pub number: u32,
+    pub events: Vec<Event>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Server {
+    pub name: String,
+    pub url: String,
+    /// "none", "token" or "client"
+    pub auth: String,
+    pub token: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub token_url: String,
+    /// "fhir" or "simplr"
+    pub adapter: String,
+    pub device_key: String,
+    pub device_secret: String,
+    pub download: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncReport {
+    pub ok: bool,
+    pub message: String,
+    pub sent: u32,
+    pub photos: u32,
+    pub received: u32,
+    pub at: Ms,
+    pub kept_back: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Seen {
+    pub barcodes: Vec<String>,
+    /// Text lines, top to bottom.
+    pub lines: Vec<Line>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Line {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Models {
+    pub speech: bool,
+    pub vision: bool,
+    pub vision_supported: bool,
+    pub vision_loaded: bool,
+    pub vision_mb: u32,
+    pub note: String,
+}

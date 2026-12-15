@@ -1,12 +1,15 @@
 //! TacCare core. Everything here is pure and runs the same on the phone, in the
 //! web view (WebAssembly) and in tests.
+pub mod api;
 pub mod body;
 pub mod card;
 pub mod content;
 pub mod fhir;
+pub mod figure;
 pub mod handoff;
 pub mod ident;
 pub mod model;
+pub mod pdf;
 pub mod roster;
 pub mod timers;
 pub mod voice;

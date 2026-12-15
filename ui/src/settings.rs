@@ -1,0 +1,168 @@
+use crate::{app::*, backend::call, gate::{PinPad, ProfileFields, Wipe}, mark};
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde_json::{json, Value};
+use taccare_core::api::*;
+use taccare_core::content;
+
+fn mb(b: u64) -> String {
+    if b < 1_000_000 { format!("{} KB", b / 1000) } else if b < 1_000_000_000 { format!("{:.1} MB", b as f64 / 1e6) } else { format!("{:.2} GB", b as f64 / 1e9) }
+}
+
+#[component]
+pub fn Settings() -> impl IntoView {
+    let a = app();
+    let tab = RwSignal::new("sync");
+    view! {
+        <div class="seg wrap">{[("sync", "Sync"), ("storage", "Storage"), ("display", "Display"), ("security", "Security"), ("you", "You"), ("about", "About")].map(|(k, t)| view! { <button class:on=move || tab.get() == k on:click=move |_| tab.set(k)>{t}</button> })}</div>
+        {move || match tab.get() {
+            "sync" => view! { <Sync/> }.into_any(),
+            "storage" => view! { <Storage/> }.into_any(),
+            "display" => view! { <Display/> }.into_any(),
+            "security" => view! { <Security/> }.into_any(),
+            "you" => {
+                let p = RwSignal::new(a.profile.get_untracked());
+                view! { <ProfileFields p=p/><button class="confirm stick" on:click=move |_| { let v = p.get_untracked(); a.profile.set(v.clone()); a.send("secret_put", json!({"k": "profile", "v": v})); a.sheet.set(None) }>"Save"</button> }.into_any()
+            }
+            _ => view! { <About/> }.into_any(),
+        }}
+    }
+}
+
+fn toggle(a: App, t: &'static str, get: fn(&Prefs) -> bool, put: fn(&mut Prefs, bool)) -> impl IntoView {
+    mark(t, move || if a.prefs.with(get) { "on" } else { "" }, move || { let v = !a.prefs.with_untracked(get); a.set_prefs(|p| put(p, v)) })
+}
+
+#[component]
+fn Sync() -> impl IntoView {
+    let a = app();
+    let s = RwSignal::new(Server { auth: "none".into(), adapter: "fhir".into(), download: true, ..Default::default() });
+    let usage = RwSignal::new(Value::Null);
+    let test = RwSignal::new(String::new());
+    let load = move || spawn_local(async move {
+        if let Ok(v) = call::<Value>("usage", json!({})).await { let _ = usage.try_set(v); }
+    });
+    spawn_local(async move {
+        if let Ok(Some(v)) = call::<Option<Server>>("secret_get", json!({"k": "server"})).await { let _ = s.try_set(v); }
+    });
+    load();
+    Effect::new(move |_| { if !a.syncing.get() { load() } });
+    let save = move || a.send("secret_put", json!({"k": "server", "v": s.get_untracked()}));
+    let text = move |label: &'static str, secret: bool, get: fn(&Server) -> String, put: fn(&mut Server, String)| view! {
+        <label class="field"><span>{label}</span><input type=if secret { "password" } else { "text" } autocomplete="off" autocapitalize="off" spellcheck="false" prop:value=move || s.with(get) on:change=move |e| { s.update(|s| put(s, event_target_value(&e).trim().into())); save() }/></label>
+    };
+    view! {
+        {toggle(a, "Radio silence: send nothing", |p| p.radio_silent, |p, v| p.radio_silent = v)}
+        <div class="tally">
+            <span><b>{move || usage.with(|u| u["unsynced_entries"].as_u64().unwrap_or(0))}</b>" entries waiting"</span>
+            <span><b>{move || usage.with(|u| u["unsynced_photos"].as_u64().unwrap_or(0))}</b>" photos waiting"</span>
+        </div>
+        <button class="confirm" disabled=move || a.syncing.get() || a.prefs.with(|p| p.radio_silent) on:click=move |_| a.sync_now(false)>{move || if a.syncing.get() { "Syncing" } else { "Sync now" }}</button>
+        {move || { let r = a.sync.get(); (!r.message.is_empty()).then(|| view! { <p class="hint" role="status">{r.message.clone()}</p>{r.kept_back.iter().map(|k| view! { <p class="hint">{k.clone()}</p> }).collect_view()} }) }}
+        <h3>"Server"</h3>
+        {text("FHIR address", false, |s| s.url.clone(), |s, v| s.url = v)}
+        <div class="grid3">{[("none", "No sign-in"), ("token", "Token"), ("client", "Client ID")].map(|(k, t)| mark(t, move || if s.with(|s| s.auth == k) { "on" } else { "" }, move || { s.update(|s| s.auth = k.into()); save() }))}</div>
+        {move || match s.with(|s| s.auth.clone()).as_str() {
+            "token" => text("Access token", true, |s| s.token.clone(), |s, v| s.token = v).into_any(),
+            "client" => view! { {text("Token address (blank: ask the server)", false, |s| s.token_url.clone(), |s, v| s.token_url = v)}{text("Client ID", false, |s| s.client_id.clone(), |s, v| s.client_id = v)}{text("Client secret", true, |s| s.client_secret.clone(), |s, v| s.client_secret = v)} }.into_any(),
+            _ => ().into_any(),
+        }}
+        <h3>"Record system"</h3>
+        <div class="grid2">{[("fhir", "Any FHIR R4 system"), ("simplr", "SimplR EHR")].map(|(k, t)| mark(t, move || if s.with(|s| s.adapter == k) { "on" } else { "" }, move || { s.update(|s| s.adapter = k.into()); save() }))}</div>
+        {move || (s.with(|s| s.adapter == "simplr")).then(|| view! { {text("Device key", false, |s| s.device_key.clone(), |s, v| s.device_key = v)}{text("Device secret", true, |s| s.device_secret.clone(), |s, v| s.device_secret = v)} })}
+        {mark("Also download my casualties", move || if s.with(|s| s.download) { "on" } else { "" }, move || { s.update(|s| s.download = !s.download); save() })}
+        {toggle(a, "Wi-Fi only", |p| p.wifi_only, |p, v| p.wifi_only = v)}
+        <button class="wide plain" on:click=move |_| { test.set("Asking the server".into()); spawn_local(async move { test.set(match call::<SyncReport>("sync_test", json!({})).await { Ok(r) => r.message, Err(e) => e }) }) }>"Test connection"</button>
+        <p class="hint" role="status">{move || test.get()}</p>
+    }
+}
+
+#[component]
+fn Storage() -> impl IntoView {
+    let a = app();
+    let usage = RwSignal::new(Value::Null);
+    let note = RwSignal::new(String::new());
+    let load = move || spawn_local(async move { if let Ok(v) = call::<Value>("usage", json!({})).await { let _ = usage.try_set(v); } });
+    load();
+    let n = move |k: &str| usage.with(|u| u[k].as_u64().unwrap_or(0));
+    view! {
+        <div class="tally"><span><b>{move || mb(n("total"))}</b>" used"</span><span><b>{move || mb(n("photos"))}</b>" photos"</span><span><b>{move || n("offloaded")}</b>" on server only"</span></div>
+        <h3>"Limit for casualty data"</h3>
+        <div class="grid3">{[(512, "0.5 GB"), (1024, "1 GB"), (2048, "2 GB"), (4096, "4 GB"), (8192, "8 GB")].map(|(v, t)| mark(t, move || if a.prefs.with(|p| p.limit_mb == v) { "on" } else { "" }, move || a.set_prefs(|p| p.limit_mb = v)))}</div>
+        <p class="hint">"At the limit, TacCare removes closed cards the server has confirmed, oldest first. Anything that has not synced is never removed."</p>
+        <h3>"Also remove synced cards after"</h3>
+        <div class="grid3">{[(0, "Never"), (7, "7 days"), (30, "30 days")].map(|(v, t)| mark(t, move || if a.prefs.with(|p| p.remove_after_days == v) { "on" } else { "" }, move || a.set_prefs(|p| p.remove_after_days = v)))}</div>
+        <button class="wide" on:click=move |_| spawn_local(async move { note.set(match call::<u64>("offload_now", json!({})).await { Ok(0) => "Nothing can be removed yet. Cards must be closed and synced first.".into(), Ok(b) => format!("Removed {}.", mb(b)), Err(e) => e }); load(); a.reload().await })>"Remove synced cards now"</button>
+        <p class="hint" role="status">{move || note.get()}</p>
+    }
+}
+
+#[component]
+fn Display() -> impl IntoView {
+    let a = app();
+    view! {
+        <h3>"Screen"</h3>
+        <div class="grid3">{[("day", "Day"), ("night", "Night"), ("blackout", "Blackout")].map(|(k, t)| mark(t, move || if a.prefs.with(|p| p.theme == k) { "on" } else { "" }, move || a.set_prefs(|p| p.theme = k.into())))}</div>
+        <p class="hint">"Blackout is dim red on black. It has not been tested with night-vision devices."</p>
+        <h3>"Time"</h3>
+        <div class="grid2">{mark("Local (L)", move || if a.prefs.with(|p| !p.zulu) { "on" } else { "" }, move || a.set_prefs(|p| p.zulu = false))}{mark("Zulu (Z)", move || if a.prefs.with(|p| p.zulu) { "on" } else { "" }, move || a.set_prefs(|p| p.zulu = true))}</div>
+        <h3>"Hands"</h3>
+        {toggle(a, "Left-handed layout", |p| p.lefty, |p, v| p.lefty = v)}
+        {toggle(a, "Under fire: I work from the head", |p| p.from_head, |p, v| p.from_head = v)}
+        <h3>"My tourniquet"</h3>
+        <div class="grid3">{content::TQ_TYPES.iter().map(|t| mark(*t, move || if a.prefs.with(|p| p.tq_type == *t) { "on" } else { "" }, move || a.set_prefs(|p| p.tq_type = (*t).into()))).collect_view()}</div>
+    }
+}
+
+#[component]
+fn Security() -> impl IntoView {
+    let a = app();
+    let changing = RwSignal::new(false);
+    let note = RwSignal::new("Enter a new 6-digit PIN".to_string());
+    let first = StoredValue::new(String::new());
+    let step = Callback::new(move |v: String| {
+        let f = first.get_value();
+        if f.is_empty() { first.set_value(v); note.set("Enter it again".into()); } else if f == v {
+            a.send("change_pin", json!({"pin": v}));
+            first.set_value(String::new()); changing.set(false); note.set("Enter a new 6-digit PIN".into());
+        } else { first.set_value(String::new()); note.set("Those did not match. Enter a new PIN.".into()); }
+    });
+    view! {
+        {move || a.boot.with(|b| b.bio_available).then(|| mark("Unlock with face or fingerprint", move || if a.prefs.with(|p| p.bio) { "on" } else { "" }, move || {
+            let on = !a.prefs.with_untracked(|p| p.bio);
+            spawn_local(async move { match call::<bool>("set_bio", json!({"on": on})).await { Ok(v) => a.set_prefs(|p| p.bio = v), Err(e) => a.error.set(Some(e)) } });
+        }))}
+        {toggle(a, "Capture risk: PIN only until I turn this off", |p| p.capture_risk, |p, v| p.capture_risk = v)}
+        {toggle(a, "Block screenshots", |p| p.block_screenshots, |p, v| p.block_screenshots = v)}
+        <h3>"Lock after"</h3>
+        <div class="grid4">{[(5, "5 min"), (15, "15 min"), (60, "1 hour"), (0, "Never")].map(|(v, t)| mark(t, move || if a.prefs.with(|p| p.relock_min == v) { "on" } else { "" }, move || a.set_prefs(|p| p.relock_min = v)))}</div>
+        <button class="wide" on:click=move |_| changing.update(|c| *c = !*c)>"Change PIN"</button>
+        {move || changing.get().then(|| view! { <p class="hint">"This also removes the second PIN for use under force."</p><PinPad on_done=step note=note/> })}
+        <h3>"Emergency wipe"</h3>
+        <p class="hint">"Erases every record, photo, roster and sign-in on this phone at once. Records that have not synced are lost for good. It also works from the lock screen."</p>
+        <Wipe practice=true/>
+        <Wipe/>
+    }
+}
+
+#[component]
+fn About() -> impl IntoView {
+    let a = app();
+    let m = RwSignal::new(Models::default());
+    let load = move || spawn_local(async move { if let Ok(v) = call::<Models>("models", json!({})).await { let _ = m.try_set(v); } });
+    load();
+    let busy = RwSignal::new(false);
+    view! {
+        <p class="lead">"TacCare is in development. Its clinical content has not been reviewed by a clinician. Do not use it on real patients."</p>
+        <dl class="read">
+            <div><dt>"Version"</dt><dd>{env!("CARGO_PKG_VERSION")}</dd></div>
+            <div><dt>"Content"</dt><dd>{content::VERSION}</dd></div>
+            <div><dt>"Speech"</dt><dd>{move || if m.with(|m| m.speech) { "Ready, on this phone" } else { "Not installed" }}</dd></div>
+            <div><dt>"Photo descriptions"</dt><dd>{move || m.with(|m| if !m.vision_supported { "Not available on this phone" } else if m.vision { "Installed, Gemma 4 E2B" } else { "Not installed" })}</dd></div>
+            <div><dt>"Memory"</dt><dd>{move || a.boot.with(|b| format!("{:.1} GB", b.ram_mb as f32 / 1024.0))}</dd></div>
+        </dl>
+        <p class="hint">{move || m.with(|m| m.note.clone())}</p>
+        {toggle(a, "Describe photos automatically", |p| p.photo_ai, |p, v| p.photo_ai = v)}
+        {move || m.with(|m| m.vision_supported && !m.vision).then(|| view! { <button class="wide" disabled=move || busy.get() on:click=move |_| { busy.set(true); spawn_local(async move { if let Err(e) = call::<Value>("install_vision", json!({})).await { a.error.set(Some(e)); } busy.set(false); load(); }) }>{move || if busy.get() { "Downloading" } else { "Download the photo model" }}<small>{move || format!("About {:.1} GB. Use Wi-Fi.", m.with(|m| m.vision_mb) as f32 / 1000.0)}</small></button> })}
+    }
+}

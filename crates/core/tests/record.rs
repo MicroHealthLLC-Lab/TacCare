@@ -123,7 +123,7 @@ fn qr_handoff_round_trip_in_any_order() {
     use taccare_core::handoff::*;
     let e = sample();
     let frames = pack(&e);
-    assert!(frames.len() <= 4, "{} frames", frames.len());
+    assert!(frames.len() <= 6, "{} frames", frames.len());
     let mut r = Receiver::default();
     assert!(r.add("https://example.com").is_none() && r.finish().is_none());
     for f in frames.iter().rev() {
@@ -134,4 +134,25 @@ fn qr_handoff_round_trip_in_any_order() {
     let m = mist(&Card::build(&e), None);
     assert_eq!(m[0].1, "GSW, at 1349Z");
     assert!(m[3].1.starts_with("TQ right leg 1352Z"));
+}
+
+#[test]
+fn pdf_has_every_entry() {
+    let mut e = sample();
+    let short = taccare_core::pdf::dd1380(&Card::build(&e), &e, Some(-240), Some("1234"));
+    assert!(short.starts_with(b"%PDF-1.5") && short.ends_with(b"%%EOF\n"));
+    let pages = |b: &[u8]| String::from_utf8_lossy(b).matches("/Type /Page ").count();
+    assert_eq!(pages(&short), 2, "a normal card fits on front and back");
+    for k in 0..7u8 {
+        e.push(ev(20 + k, T0 + (20 + k as i64) * MIN, Body::Vitals { v: Vitals { pulse: Some(100 + k as u16), ..Default::default() } }));
+    }
+    e.push(ev(40, T0 + 30 * MIN, Body::Note { text: "Suspected (pelvic) fracture \\ binder on, caf\u{e9}".into() }));
+    e.push(ev(41, T0 + 31 * MIN, Body::Proc { proc: Proc::NeedleD, region: Some(Region::RChest), side: Some(taccare_core::body::Side::R), kind: None, site: None, worked: Some(true) }));
+    e.push(ev(42, T0 + 31 * MIN, Body::Burn { region: Region::LForearm, view: View::Back }));
+    e.push(ev(43, T0 + 32 * MIN, Body::Fluid { blood: true, name: "Whole blood".into(), volume_ml: Some(500), route: Some("IV".into()) }));
+    let long = taccare_core::pdf::dd1380(&Card::build(&e), &e, Some(-240), None);
+    assert_eq!(pages(&long), 3, "what does not fit goes on a continuation page");
+    if let Ok(d) = std::env::var("PDF_OUT") {
+        std::fs::write(d, long).unwrap();
+    }
 }

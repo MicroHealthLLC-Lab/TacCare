@@ -12,3 +12,13 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --workspace --locked
       - run: cargo build -p taccare-core --target wasm32-unknown-unknown --locked
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - run: curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar xz -C /usr/local/bin
+      - run: trunk build --release
+        working-directory: ui
+      - run: mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install playwright && npx playwright install --with-deps --only-shell chromium
+      - run: PW_HOME="$RUNNER_TEMP/pw" node tests/ui/flow.mjs

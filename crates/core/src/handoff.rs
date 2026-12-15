@@ -19,10 +19,16 @@ pub fn mist(c: &Card, offset: Option<i32>) -> Vec<(&'static str, String)> {
     if c.tbi {
         i.push("suspected TBI".into());
     }
-    let s: Vec<String> = c
-        .vitals
-        .last()
-        .map(|(_, at, v, _)| {
+    // The newest value of each sign. A set that left one out does not hide it, but nothing
+    // older than half an hour before the last set is spoken as current.
+    let latest = c.vitals.iter().map(|v| v.1).max().map(|last| {
+        let mut v = Vitals::default();
+        c.vitals.iter().filter(|x| x.1 >= last - 1_800_000).for_each(|x| v.merge(&x.2));
+        (last, v)
+    });
+    let s: Vec<String> = latest
+        .as_ref()
+        .map(|(at, v)| {
             let mut s = Vec::new();
             if let Some(a) = v.avpu { s.push(format!("AVPU {}", a.letter())) }
             if let Some(p) = v.pulse { s.push(format!("pulse {p}")) }
@@ -52,7 +58,7 @@ fn essential(events: &[Event]) -> Vec<Event> {
         .collect()
 }
 
-const FRAME: usize = 700;
+const FRAME: usize = 420;
 
 /// The record as one or more QR texts: `TC1/<tag>/<n>/<total>/<data>`.
 pub fn pack(events: &[Event]) -> Vec<String> {
@@ -116,4 +122,62 @@ pub fn qr(text: &str) -> Option<(i32, String)> {
         }
     }
     Some((n, d))
+}
+
+/// One entry in plain words, for the timeline and the undo bar.
+pub fn describe(b: &Body) -> String {
+    let join = |v: Vec<Option<String>>| v.into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    match b {
+        Body::Created { .. } => "Casualty started".into(),
+        Body::Identity { id } => {
+            let mut v: Vec<String> = Vec::new();
+            v.extend(id.display());
+            for (k, x) in [("", &id.rank), ("sex", &id.sex), ("", &id.service), ("", &id.unit), ("DoD ID", &id.dod_id), ("last 4", &id.last4), ("blood", &id.blood), ("allergies", &id.allergies)] {
+                if let Some(x) = x {
+                    v.push(format!("{k} {x}").trim().to_string());
+                }
+            }
+            if let Some(w) = id.weight_lb {
+                v.push(format!("{w} lb"));
+            }
+            format!("Identity: {}", v.join(", "))
+        }
+        Body::IdentityCleared => "Identity removed".into(),
+        Body::Evac { value } => format!("Evacuation {}", value.label()),
+        Body::Mechanism { value, on, text } => format!("{}{}", if *on { "" } else { "Not " }, text.clone().unwrap_or_else(|| value.label().into())),
+        Body::InjuryTime => "Time of injury".into(),
+        Body::Wound { region, kind, .. } => format!("{}, {}", kind.clone().unwrap_or_else(|| "Wound".into()), region.words()),
+        Body::Burn { region, view } => format!("Burn, {} {}", region.words(), if *view == crate::body::View::Front { "front" } else { "back" }),
+        Body::Tq { limb, action, kind } => join(vec![Some(format!("Tourniquet {}", limb.words())), (*action != TqAction::Applied).then(|| action.label().to_lowercase()), kind.clone()]),
+        Body::Proc { proc, region, side, kind, site, worked } => join(vec![
+            Some(proc.label().into()),
+            region.map(|r| r.words().into()).or(side.map(|s| s.word().into())),
+            kind.clone().map(|k| format!("({k})")),
+            site.clone(),
+            worked.map(|w| if w { "improved".into() } else { "no change".into() }),
+        ]),
+        Body::Vitals { v } => {
+            let mut s: Vec<String> = Vec::new();
+            if let Some(x) = v.pulse { s.push(format!("pulse {x}{}", v.pulse_site.as_ref().map(|p| format!(" {p}")).unwrap_or_default())) }
+            if let Some(x) = v.sys { s.push(format!("BP {x}/{}", v.dia.map_or("--".into(), |d| d.to_string()))) }
+            if let Some(x) = v.resp { s.push(format!("RR {x}")) }
+            if let Some(x) = v.spo2 { s.push(format!("SpO2 {x}%")) }
+            if let Some(x) = v.avpu { s.push(format!("AVPU {}", x.letter())) }
+            if let Some(x) = v.pain { s.push(format!("pain {x}")) }
+            if let Some(x) = v.etco2 { s.push(format!("EtCO2 {x}")) }
+            format!("Vitals: {}", s.join(", "))
+        }
+        Body::Med { name, dose, unit, route, .. } => join(vec![Some(name.clone()), dose.clone(), unit.clone(), route.clone()]),
+        Body::Fluid { name, volume_ml, route, .. } => join(vec![Some(name.clone()), volume_ml.map(|v| format!("{v} ml")), route.clone()]),
+        Body::Note { text } => format!("Note: {text}"),
+        Body::Photo { .. } => "Photo".into(),
+        Body::PhotoFinding { text, .. } => format!("Photo suggestion: {text}"),
+        Body::StepClear { step } => format!("{} checked, nothing needed", step.label()),
+        Body::Tbi { on } => if *on { "Suspected moderate or severe TBI".into() } else { "TBI removed".into() },
+        Body::Void { .. } => "Entry removed".into(),
+        Body::Confirm { .. } => "Entry confirmed".into(),
+        Body::Claim { by } => format!("Claimed by {}", by.name),
+        Body::Closed => "Card closed".into(),
+        Body::Reopened => "Card reopened".into(),
+    }
 }

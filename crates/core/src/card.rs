@@ -232,7 +232,9 @@ impl Card {
             }
         }
         if !self.burns.is_empty() {
-            out.push(format!("Burns {}% TBSA", self.burn().1));
+            let (exact, rounded) = self.burn();
+            // Rounding to tens is for fluid rates. A small burn must not read as zero.
+            out.push(if rounded < 10 { format!("Burns about {}% TBSA", exact.ceil()) } else { format!("Burns about {rounded}% TBSA") });
         }
         if self.tbi {
             out.push("Suspected moderate/severe TBI".into());
