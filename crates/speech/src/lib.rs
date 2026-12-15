@@ -12,10 +12,14 @@ pub struct Speech {
 
 impl Speech {
     pub fn load(model: &Path) -> Result<Speech, String> {
+        Self::from_bytes(&std::fs::read(model).map_err(|_| "The speech model is missing.")?)
+    }
+
+    pub fn from_bytes(model: &[u8]) -> Result<Speech, String> {
         whisper_rs::install_logging_hooks();
         let mut p = WhisperContextParameters::default();
         p.use_gpu(false);
-        let ctx = WhisperContext::new_with_params(model, p).map_err(|_| "Speech could not start.")?;
+        let ctx = WhisperContext::new_from_buffer_with_params(model, p).map_err(|_| "Speech could not start.")?;
         // Two to four threads: more only wakes the slow cores and makes the fast ones wait.
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(2, 8) as i32 / 2;
         Ok(Speech { ctx, threads: threads.clamp(2, 4) })

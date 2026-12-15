@@ -17,6 +17,7 @@ tauri-build = { version = "=2.8.0", features = [] }
 [dependencies]
 taccare-core = { path = "../crates/core" }
 taccare-store = { path = "../crates/store" }
+taccare-speech = { path = "../crates/speech" }
 tauri-plugin-taccare = { path = "../plugin" }
 tauri = { version = "=2.13.0", features = [] }
 serde = { version = "1", features = ["derive"] }

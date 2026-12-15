@@ -31,5 +31,13 @@ try {
   await pin(p, "000000"); await wait(2500); assert(await p.locator(".pin").isVisible()); step("wrong PIN refused");
   await pin(p); await p.locator(".card-pages, .board, .band").first().waitFor(); await wait(800); await shot(p, "d4-back");
   assert.match(await p.locator("body").innerText(), /TQ R Leg/); step("tourniquet still there after restart");
+  const file = f => fs.readFileSync(new URL(`fixtures/${f}`, import.meta.url)); const call = async (c, a) => { const t = Date.now(); const r = await p.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a), [c, a]); return [r, Date.now() - t]; };
+  for (const [i, want] of [[1, /gunshot wound right thigh.*1432/i], [2, /ketamine.*120.*90.*60/i], [3, /needle decompression right chest.*txa/i]]) {
+    const [t, ms] = await call("transcribe", { pcm: file(`speech${i}.wav`).subarray(44).toString("base64") }); assert.match(t, want); step(`heard in ${ms} ms: ${t}`);
+  }
+  let [seen, ms] = await call("recognize", { jpeg: file("dogtag.jpg").toString("base64"), codes: false }); let text = seen.lines.map(l => l.text).join(" | "); assert.match(text, /TEST-ADAMS/); assert.match(text, /9999900001/); step(`dog tag read in ${ms} ms: ${text}`);
+  [seen, ms] = await call("recognize", { jpeg: file("codes.jpg").toString("base64"), codes: true }); assert.deepEqual([...seen.barcodes].sort(), ["TACCARE-TEST-0417", "TC1:test"]); step(`both barcodes read in ${ms} ms`);
+  [seen, ms] = await call("read_pdf", { pdf: file("roster.pdf").toString("base64") }); text = seen.lines.map(l => l.text).join(" "); for (const n of ["TEST-ADAMS", "TEST-BAKER", "TEST-CRUZ"]) assert(text.includes(n), text); step(`PDF roster read in ${ms} ms`);
+  const [recs] = await call("casualties"); await call("export_pdf", { casualty: recs[0].id, offset: 0 }); await wait(2000); assert.match(adb("shell", "dumpsys", "activity", "activities"), /ChooserActivity/); adb("shell", "input", "keyevent", "BACK"); step("PDF export opens the share sheet");
   assert.deepEqual(p.errors, []); console.log("PASS");
 } catch (e) { await shot(p, "fail"); console.log("FAIL", e.message.slice(0, 900), p.errors); process.exitCode = 1; } finally { await dev.close().catch(() => {}); process.exit(); }

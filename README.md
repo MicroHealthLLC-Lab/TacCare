@@ -8,13 +8,30 @@ Offline-first casualty documentation for Tactical Combat Casualty Care, on iPhon
 |---|---|
 | `crates/core` | Record model, card, timers, roster parser, dictation parser, ID reader, MIST and QR handoff, FHIR mapping. No I/O; runs on the phone, in WebAssembly and in tests. |
 | `crates/store` | Encrypted storage: PIN and hardware-bound keys, locked capture, offload, emergency wipe. |
+| `crates/speech` | On-device dictation with OpenAI whisper-tiny. |
+| `ui` | The screens (Leptos, compiled to WebAssembly). |
+| `plugin` | What only the phone can do: hardware keys, biometrics, text and barcode recognition, sharing. Kotlin and Swift. |
+| `src-tauri` | The app: joins the screens, the store and the phone. |
 | `docs` | Requirements, clinical content, model choices, and the roster layout to ask units for. |
 
 ## Test
 
 ```
 cargo test --workspace
+(cd ui && trunk build --release) && PW_HOME=<dir with playwright> node tests/ui/flow.mjs
+SERIAL=<adb serial> PW_HOME=<dir with playwright> node tests/device/smoke.mjs   # debug build; erases the app's data
 ```
+
+## Build for Android
+
+Needs the Android SDK, NDK 27, JDK 17 or later, Rust, `trunk` 0.22 and `tauri-cli` 2.13, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set.
+
+```
+scripts/build-android.sh release aarch64   # phones
+scripts/build-android.sh debug x86_64      # emulator, can be driven by the device test
+```
+
+Without `ANDROID_KEYSTORE_PATH` the release build is signed with the debug key: fine for testing, not for distribution.
 
 ## Design rules
 

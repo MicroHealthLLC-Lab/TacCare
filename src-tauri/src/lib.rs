@@ -1,11 +1,13 @@
 //! The app shell: owns the encrypted store and answers the screens.
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use taccare_core::api::*;
 use taccare_core::{Author, Event};
 use taccare_store::{State as Vault, Store, Stub, Unlock, Usage};
-use tauri::{AppHandle, Manager, State};
+use taccare_speech::Speech;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_taccare::{Fail, PhoneExt};
 
 type Res<T> = Result<T, String>;
@@ -13,7 +15,17 @@ type Res<T> = Result<T, String>;
 pub struct App {
     pub store: Arc<Mutex<Store>>,
     pub device: String,
+    speech: Arc<Mutex<Ears>>,
 }
+
+/// The speech model, in memory only around the time it is used.
+#[derive(Default)]
+struct Ears {
+    model: Option<Speech>,
+    used: Option<Instant>,
+}
+static EARS: &[u8] = include_bytes!("../../models/ggml-tiny.en-q5_1.bin");
+const EARS_IDLE: Duration = Duration::from_secs(120);
 
 pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
@@ -290,13 +302,38 @@ async fn share_template(app: AppHandle) -> Res<()> {
 
 #[tauri::command]
 async fn models() -> Models {
-    Models::default()
+    Models { speech: true, note: "Photo descriptions are not in this version yet.".into(), ..Default::default() }
 }
 
 #[tauri::command]
-async fn transcribe(pcm: String) -> Res<String> {
-    let _ = pcm;
-    Err("Speech is not installed in this build.".into())
+async fn transcribe(app: AppHandle, pcm: String) -> Res<String> {
+    let ears = app.state::<App>().speech.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let pcm = taccare_speech::pcm16(&B64.decode(pcm).map_err(|_| "Bad recording.")?);
+        let mut e = ears.lock().unwrap_or_else(|p| p.into_inner());
+        if e.model.is_none() {
+            e.model = Some(Speech::from_bytes(EARS)?);
+        }
+        let out = e.model.as_ref().map_or(Ok(String::new()), |m| m.transcribe(&pcm, taccare_core::voice::PROMPT));
+        e.used = Some(Instant::now());
+        out
+    })
+    .await
+    .map_err(|_| "Speech stopped. Try again.".to_string())?
+}
+
+#[tauri::command]
+async fn export_pdf(app: AppHandle, casualty: String, offset: Option<i32>) -> Res<()> {
+    with(&app, move |s, app| {
+        let events = s.events(&casualty).map_err(e)?;
+        let card = taccare_core::Card::build(&events);
+        let me: Option<Profile> = s.get("profile").map_err(e)?;
+        // The last four belongs to whoever is named as first responder, not to whoever prints.
+        let last4 = me.filter(|p| card.first_responder.as_ref().is_some_and(|a| a.id == p.id)).map(|p| p.last4).filter(|l| !l.is_empty());
+        let pdf = taccare_core::pdf::dd1380(&card, &events, offset, last4.as_deref());
+        app.phone().share(&format!("CUI TCCC card {}.pdf", card.label()), "application/pdf", &B64.encode(pdf)).map_err(say)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -324,12 +361,27 @@ pub fn run() {
                 let _ = store.put_plain("device", &d);
                 d
             });
-            app.manage(App { store: Arc::new(Mutex::new(store)), device });
-            let _ = json!({});
+            let speech = Arc::new(Mutex::new(Ears::default()));
+            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone() });
+            // try_lock: never take the model away from a transcription in progress.
+            let idle = speech.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(30));
+                if let Ok(mut e) = idle.try_lock() {
+                    if e.used.is_some_and(|t| t.elapsed() > EARS_IDLE) {
+                        *e = Ears::default();
+                    }
+                }
+            });
+            app.phone().on_low_memory(move || {
+                if let Ok(mut e) = speech.try_lock() {
+                    *e = Ears::default();
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, transcribe, sync_now, sync_test
+            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, transcribe, export_pdf, sync_now, sync_test
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");
