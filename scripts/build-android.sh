@@ -6,9 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 kind=${1:-release}; target=${2:-aarch64}; flag=()
+export TACCARE_INSPECT=0
 case $kind in
   debug) flag=(--debug) ;;
-  inspect) flag=(--features inspect); kind=release; inspect=1 ;;
+  inspect) flag=(--features inspect); kind=release; inspect=1; export TACCARE_INSPECT=1 ;;
   release) ;;
   *) echo "Unknown kind: $kind" >&2; exit 2 ;;
 esac

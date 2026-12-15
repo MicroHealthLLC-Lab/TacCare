@@ -15,6 +15,16 @@ Offline-first casualty documentation for Tactical Combat Casualty Care, on iPhon
 | `src-tauri` | The app: joins the screens, the store and the phone. |
 | `docs` | Requirements, clinical content, model choices, and the roster layout to ask units for. |
 
+## Try it on an Android phone
+
+Android 10 or later, 64-bit, 6 GB of memory or more. Download the APK from this repository's Releases page on the phone, open it, and allow installs from that source when asked. Use made-up patients only.
+
+- Dictation and scanning work at once, with no network.
+- Photo descriptions need one 2.5 GB download over Wi-Fi: Menu, Settings, About.
+- Screenshots are blocked on purpose.
+
+There is no iPhone download yet: it needs an Apple developer team to sign it. The iPhone app is built and opened on Apple's simulator on every push. It has no photo descriptions.
+
 ## Test
 
 ```

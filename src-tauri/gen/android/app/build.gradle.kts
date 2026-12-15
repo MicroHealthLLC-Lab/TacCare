@@ -24,6 +24,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
+        buildConfigField("boolean", "INSPECT", (System.getenv("TACCARE_INSPECT") == "1").toString())
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     // CI and release machines provide a key. Without one, release builds use the debug key
