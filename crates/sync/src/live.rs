@@ -13,7 +13,7 @@ fn me() -> Author {
 }
 fn ev(c: &str, dev: &str, body: Body) -> Event {
     let at = T + N.fetch_add(1000, Ordering::Relaxed);
-    Event { id: uuid::Uuid::new_v4().to_string(), casualty: c.into(), at, recorded: at, author: me(), device: dev.into(), method: Method::Tap, confirmed: true, body }
+    Event { id: uuid::Uuid::new_v4().to_string(), casualty: c.into(), at, recorded: at, author: me(), device: dev.into(), method: Method::Tap, confirmed: true, check: None, body }
 }
 fn phone(d: &std::path::Path) -> Mutex<Store> {
     let mut s = Store::open(&d.join("vault"), Box::new(SoftHardware(d.join("hw")))).unwrap();

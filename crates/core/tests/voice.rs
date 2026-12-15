@@ -127,3 +127,44 @@ fn silence_and_noise_produce_nothing() {
         assert!(h.items.is_empty() && h.notes.is_empty(), "{t:?}");
     }
 }
+
+fn warning(t: &str) -> Option<String> {
+    parse(t).items.into_iter().find(|i| matches!(i.body, Body::Med { .. })).expect("no medicine").warn
+}
+#[test]
+fn an_assumed_unit_or_route_is_said_out_loud() {
+    assert_eq!(warning("ketamine 50 mg IN"), None);
+    // What whisper-tiny really wrote for "ketamine fifty milligrams I N".
+    assert_eq!(warning("Ketamine 50, milli-drami-n pulse 120").as_deref(), Some("Unit not heard, mg assumed. No route heard"));
+    assert_eq!(warning("TXA 2 grams IV"), None);
+}
+#[test]
+fn a_dose_in_the_wrong_unit_is_questioned() {
+    assert_eq!(warning("fentanyl 50 mg IV").as_deref(), Some("50 mg is unusual for Fentanyl"));
+    assert_eq!(warning("ketamine 50 mcg IV").as_deref(), Some("50 mcg is unusual for Ketamine"));
+    assert_eq!(warning("fentanyl 50 mcg IV"), None);
+    assert_eq!(warning("TXA 2000 mg IV"), None);
+}
+
+#[test]
+fn part_doses_are_never_rounded() {
+    for (said, dose, unit) in [("midazolam 2.5 mg IV", "2.5", "mg"), ("midazolam two point five milligrams IM", "2.5", "mg"), ("ketamine 0.5 mg IV", "0.5", "mg"), ("morphine point five mg IV", "0.5", "mg"), ("midazolam 2.5mg IV", "2.5", "mg"), ("fentanyl 12.5 mics IV at 1430", "12.5", "mcg"), ("TXA one point two five grams IV", "1.25", "g")] {
+        let Body::Med { dose: d, unit: u, .. } = parse(said).items.remove(0).body else { panic!("{said}") };
+        assert_eq!((d.as_deref(), u.as_deref()), (Some(dose), Some(unit)), "{said}");
+    }
+}
+#[test]
+fn an_amount_is_not_a_time() {
+    assert_eq!(med("TXA 2000 mg IV"), ("TXA".into(), "2000".into(), "mg".into(), "IV".into(), None));
+    assert_eq!(med("TXA 2000 mg IV at 2000"), ("TXA".into(), "2000".into(), "mg".into(), "IV".into(), Some(2000)));
+    assert!(matches!(&parse("lactated ringers 1000 ml IV").items[0], i if i.hhmm.is_none() && matches!(i.body, Body::Fluid { volume_ml: Some(1000), .. })));
+}
+#[test]
+fn saline_strength_and_litres() {
+    assert_eq!(med("hypertonic saline 23.4% 30 ml IV").0, "Hypertonic saline 23.4%");
+    let m = med("hypertonic saline 3 percent 250 IV");
+    assert_eq!((m.0.as_str(), m.1.as_str(), m.2.as_str()), ("Hypertonic saline 3%", "250", "ml"));
+    assert!(warning("hypertonic saline 250 ml IV").unwrap().contains("Strength not heard"));
+    assert!(matches!(parse("lactated ringers 1.5 liters IV").items[0].body, Body::Fluid { volume_ml: Some(1500), .. }));
+    assert_eq!(vit("sats 94% resp 24").spo2, Some(94));
+}

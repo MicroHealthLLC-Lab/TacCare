@@ -216,7 +216,7 @@ impl App {
     }
 
     fn event_for(&self, casualty: &str, at: Ms, method: Method, confirmed: bool, body: Body) -> Event {
-        Event { id: new_id(), casualty: casualty.into(), at, recorded: now_ms(), author: self.author(), device: self.boot.with_untracked(|b| b.device.clone()), method, confirmed, body }
+        Event { id: new_id(), casualty: casualty.into(), at, recorded: now_ms(), author: self.author(), device: self.boot.with_untracked(|b| b.device.clone()), method, confirmed, check: None, body }
     }
     pub fn event(&self, at: Ms, method: Method, confirmed: bool, body: Body) -> Option<Event> {
         self.cur.get_untracked().map(|c| self.event_for(&c, at, method, confirmed, body))
@@ -251,10 +251,15 @@ impl App {
     }
 
     pub fn record_all(self, items: Vec<(Option<Ms>, Body)>, method: Method, confirmed: bool) {
-        let first = items.iter().any(|(_, b)| matches!(b, Body::Tq { .. }));
-        let run = move |items: Vec<(Option<Ms>, Body)>| {
+        self.record_checked(items.into_iter().map(|(at, b)| (at, b, None)).collect(), method, confirmed)
+    }
+
+    /// Like `record_all`, with something to look at before each entry is accepted.
+    pub fn record_checked(self, items: Vec<(Option<Ms>, Body, Option<String>)>, method: Method, confirmed: bool) {
+        let first = items.iter().any(|(_, b, _)| matches!(b, Body::Tq { .. }));
+        let run = move |items: Vec<(Option<Ms>, Body, Option<String>)>| {
             let now = now_ms();
-            let ev: Vec<Event> = items.into_iter().filter_map(|(at, b)| self.event(at.unwrap_or(now), method, confirmed, b)).collect();
+            let ev: Vec<Event> = items.into_iter().filter_map(|(at, b, check)| self.event(at.unwrap_or(now), method, confirmed, b).map(|e| Event { check, ..e })).collect();
             if ev.is_empty() {
                 return;
             }

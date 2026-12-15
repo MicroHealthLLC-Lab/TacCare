@@ -39,6 +39,9 @@ pub struct Event {
     pub method: Method,
     /// Voice and photo entries start false until a person accepts them.
     pub confirmed: bool,
+    /// Something to look at before accepting it, such as a unit that was assumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
     pub body: Body,
 }
 

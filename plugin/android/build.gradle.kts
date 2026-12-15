@@ -27,6 +27,10 @@ dependencies {
     // Bundled models: recognition works with no network and no Google services.
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") {
+        // Only for models delivered by the Play Store. Ours is a file. It also brings in WorkManager,
+        // which adds start-at-boot permissions and crashes minified builds when the app opens.
+        exclude(group = "com.google.android.play")
+    }
     implementation(project(":tauri-android"))
 }

@@ -41,6 +41,8 @@ pub const PROMPT: &str = "TCCC card. Tourniquet right leg 1432. Gunshot wound le
 enum Tok {
     W(String),
     N { v: u32, digits: usize },
+    /// 2.5, kept exactly as said. Never rounded: half a milligram matters.
+    Dec(String),
     /// 90/60 or 14:32
     Pair(u32, u32, char),
     Stop,
@@ -178,12 +180,18 @@ fn lex(text: &str) -> Vec<Tok> {
                 out.push(Tok::Pair(a, b, c));
             } else {
                 let d: String = w.chars().take_while(|c| c.is_ascii_digit()).collect();
-                let tail = &w[d.len()..];
-                if let Ok(v) = d.parse() {
+                let mut tail = &w[d.len()..];
+                let part: String = tail.strip_prefix('.').map(|t| t.chars().take_while(|c| c.is_ascii_digit()).collect()).unwrap_or_default();
+                if !part.is_empty() {
+                    tail = &tail[part.len() + 1..];
+                    out.push(Tok::Dec(format!("{d}.{part}")));
+                } else if let Ok(v) = d.parse() {
                     out.push(Tok::N { v, digits: d.len() });
                 }
-                // "50mg", "1432z"
-                if !tail.is_empty() && !tail.starts_with('.') && !matches!(tail, "%" | "z" | "l" | "hours") {
+                // "50mg", "1432z", "94%"
+                if tail == "%" {
+                    out.push(Tok::W("percent".into()));
+                } else if !tail.is_empty() && !tail.starts_with('.') && !matches!(tail, "z" | "l" | "hours") {
                     out.push(Tok::W(tail.to_string()));
                 }
             }
@@ -199,6 +207,25 @@ fn lex(text: &str) -> Vec<Tok> {
         }
         out.push(Tok::W(w.clone()));
         i += 1;
+    }
+    // "two point five", "point five"
+    let mut j = 0;
+    while j + 1 < out.len() {
+        if let (Tok::W(p), Tok::N { v, digits }) = (&out[j], &out[j + 1]) {
+            if p == "point" {
+                let mut part = format!("{v:0digits$}");
+                let mut end = j + 2;
+                // "point two five"
+                while let (1, Some(Tok::N { v, digits: 1 })) = (*digits, out.get(end)) {
+                    part += &v.to_string();
+                    end += 1;
+                }
+                let (from, whole) = match j.checked_sub(1).map(|k| &out[k]) { Some(Tok::N { v, .. }) => (j - 1, *v), _ => (j, 0) };
+                out.splice(from..end, [Tok::Dec(format!("{whole}.{part}"))]);
+                j = from;
+            }
+        }
+        j += 1;
     }
     // "ninety over sixty"
     let mut j = 0;
@@ -321,6 +348,7 @@ fn show(t: &[Tok]) -> String {
             Tok::W(w) => Some(w.clone()),
             Tok::N { v, digits } if *digits == 4 => Some(format!("{v:04}")),
             Tok::N { v, .. } => Some(v.to_string()),
+            Tok::Dec(d) => Some(d.clone()),
             Tok::Pair(a, b, c) => Some(if *c == ':' { format!("{a:02}:{b:02}") } else { format!("{a}{c}{b}") }),
             Tok::Stop => None,
         })
@@ -354,25 +382,43 @@ impl Clause<'_> {
         (None, false)
     }
     fn time(&self) -> Option<u16> {
+        self.time_at().map(|(_, t)| t)
+    }
+    /// The clock time and where it was said. "2000 mg" and "1000 ml" are amounts, not times.
+    fn time_at(&self) -> Option<(usize, u16)> {
         let ok = |v: u32| v / 100 < 24 && v % 100 < 60;
         for (i, t) in self.toks.iter().enumerate() {
+            if self.unit_at(i + 1).is_some() {
+                continue;
+            }
             let cued = i > 0 && matches!(&self.toks[i - 1], Tok::W(w) if w == "at" || w == "time");
             match t {
-                Tok::Pair(a, b, ':') if *a < 24 && *b < 60 => return Some((a * 100 + b) as u16),
-                Tok::N { v, digits: 4 } if ok(*v) => return Some(*v as u16),
-                Tok::N { v, digits: 3 } if cued && ok(*v) => return Some(*v as u16),
+                Tok::Pair(a, b, ':') if *a < 24 && *b < 60 => return Some((i, (a * 100 + b) as u16)),
+                Tok::N { v, digits: 4 } if ok(*v) => return Some((i, *v as u16)),
+                Tok::N { v, digits: 3 } if cued && ok(*v) => return Some((i, *v as u16)),
                 _ => {}
             }
         }
         None
     }
-    /// The first number that is not the clock time.
-    fn num(&self) -> Option<u32> {
-        let t = self.time();
-        self.toks.iter().find_map(|k| match k {
-            Tok::N { v, digits } if !(*digits >= 3 && Some(*v as u16) == t && *digits == 4) => Some(*v),
+    /// The amount as it was said: the number next to a unit, or else the first that is not the time.
+    fn amount(&self) -> Option<String> {
+        self.number(true)
+    }
+    fn number(&self, skip_percent: bool) -> Option<String> {
+        let t = self.time_at().map(|(i, _)| i);
+        let at = |i: usize| match &self.toks[i] {
+            Tok::N { v, .. } => Some(v.to_string()),
+            Tok::Dec(d) => Some(d.clone()),
             _ => None,
-        })
+        };
+        // "3 percent" is a strength, not an amount.
+        let strength = |i: &usize| skip_percent && matches!(self.toks.get(i + 1), Some(Tok::W(w)) if w == "percent");
+        let n = self.toks.len();
+        (0..n).filter(|i| self.unit_at(i + 1).is_some()).find_map(at).or_else(|| (0..n).filter(|i| Some(*i) != t && !strength(i)).find_map(at))
+    }
+    fn num(&self) -> Option<u32> {
+        self.number(false)?.parse().ok()
     }
     fn route(&self) -> Option<String> {
         const R: &[(&str, &str)] = &[
@@ -381,13 +427,27 @@ impl Clause<'_> {
         (0..self.toks.len()).find_map(|i| match_at(self.toks, i, R)).map(|(r, _)| r.to_string())
     }
     fn unit(&self) -> Option<&'static str> {
-        const U: &[(&str, &str)] = &[("mg", "mg"), ("milligrams", "mg"), ("milligram", "mg"), ("migs", "mg"), ("mics", "mcg"), ("micrograms", "mcg"), ("mcg", "mcg"), ("g", "g"), ("grams", "g"), ("gram", "g"), ("gm", "g"), ("ml", "ml"), ("milliliters", "ml"), ("cc", "ml"), ("ccs", "ml"), ("units", "units"), ("unit", "units")];
-        (0..self.toks.len()).find_map(|i| match_at(self.toks, i, U)).map(|(u, _)| u)
+        (0..self.toks.len()).find_map(|i| self.unit_at(i))
+    }
+    fn unit_at(&self, i: usize) -> Option<&'static str> {
+        const U: &[(&str, &str)] = &[("mg", "mg"), ("milligrams", "mg"), ("milligram", "mg"), ("migs", "mg"), ("mics", "mcg"), ("micrograms", "mcg"), ("mcg", "mcg"), ("g", "g"), ("grams", "g"), ("gram", "g"), ("gm", "g"), ("ml", "ml"), ("milliliters", "ml"), ("cc", "ml"), ("ccs", "ml"), ("units", "units"), ("unit", "units"), ("liter", "L"), ("liters", "L"), ("litre", "L"), ("litres", "L")];
+        match_at(self.toks, i, U).map(|(u, _)| u)
     }
 }
 
 /// Largest dose that does not deserve a second look: (drug, unit, max).
 const DOSE_MAX: &[(&str, &str, u32)] = &[("Ketamine", "mg", 300), ("Esketamine", "mg", 28), ("TXA", "g", 2), ("Ceftriaxone", "g", 2), ("Cefadroxil", "g", 1), ("Cephalexin", "mg", 500), ("Ondansetron", "mg", 8), ("Midazolam", "mg", 5), ("Morphine", "mg", 10), ("Fentanyl", "mcg", 800)];
+
+/// Compares by weight, so that "fentanyl 50 mg" is caught as well as "fentanyl 5000 mcg".
+/// A dose hundreds of times too small is the same slip the other way round.
+fn odd_dose(name: &str, dose: f64, unit: &str) -> bool {
+    let mcg = |n: f64, u: &str| match u { "mcg" => Some(n), "mg" => Some(n * 1e3), "g" => Some(n * 1e6), _ => None };
+    let Some((_, u, max)) = DOSE_MAX.iter().find(|(n, ..)| *n == name) else { return false };
+    match (mcg(dose, unit), mcg(*max as f64, u)) {
+        (Some(d), Some(m)) => d > m || d < m / 250.0,
+        _ => true,
+    }
+}
 
 fn default_unit(name: &str) -> &'static str {
     match name {
@@ -528,13 +588,28 @@ pub fn parse(text: &str) -> Heard {
                 push(Body::Proc { proc: p, region: if wants_side { None } else { region }, side: side.or(region.and_then(Region::side)).filter(|_| !wants_side && !need_side), kind, site, worked: None }, wants_side || (need_side && place), None);
             }
             Key::Med(name, class) => {
-                let dose = c.num();
-                let unit = c.unit().unwrap_or(default_unit(name));
-                let warn = match dose {
-                    None => Some("No dose heard".to_string()),
-                    Some(d) => DOSE_MAX.iter().find(|(n, u, m)| *n == name && *u == unit && d > *m).map(|_| format!("{d} {unit} is unusual for {name}")),
-                };
-                push(Body::Med { class, name: name.into(), dose: dose.map(|d| d.to_string()), unit: dose.map(|_| unit.into()), route: c.route() }, false, warn);
+                let dose = c.amount();
+                let (said, route) = (c.unit(), c.route());
+                let unit = said.unwrap_or(default_unit(name));
+                let mut warn = vec![];
+                // The two strengths are given in very different amounts.
+                let strong = c.toks.iter().any(|t| matches!(t, Tok::Dec(d) if d == "23.4"));
+                let name = if name.starts_with("Hypertonic") && strong { "Hypertonic saline 23.4%" } else { name };
+                if name == "Hypertonic saline 3%" && !c.toks.windows(2).any(|w| matches!(w, [Tok::N { v: 3, .. }, Tok::W(p)] if p == "percent")) {
+                    warn.push("Strength not heard, 3% assumed".into());
+                }
+                match &dose {
+                    None => warn.push("No dose heard".to_string()),
+                    Some(d) if odd_dose(name, d.parse().unwrap_or(0.0), unit) => warn.push(format!("{d} {unit} is unusual for {name}")),
+                    _ => {}
+                }
+                if dose.is_some() && said.is_none() {
+                    warn.push(format!("Unit not heard, {unit} assumed"));
+                }
+                if route.is_none() {
+                    warn.push("No route heard".into());
+                }
+                push(Body::Med { class, name: name.into(), unit: dose.as_ref().map(|_| unit.into()), dose, route }, false, (!warn.is_empty()).then(|| warn.join(". ")));
             }
             Key::Pills => {
                 for p in crate::content::PILL_PACK {
@@ -545,6 +620,7 @@ pub fn parse(text: &str) -> Heard {
                 let blood = matches!(c.key, Key::Blood(_));
                 let per = crate::content::BLOOD.iter().chain(crate::content::FLUIDS).find(|(n, _)| *n == name).map_or(0, |(_, v)| *v);
                 let vol = match (c.num(), c.unit()) {
+                    (_, Some("L")) => c.amount().and_then(|n| n.parse::<f64>().ok()).map(|n| (n * 1000.0).round() as u32),
                     (Some(n), Some("ml")) => Some(n),
                     (Some(n), _) if n <= 10 => Some(n * per),
                     (Some(n), _) => Some(n),

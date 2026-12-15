@@ -13,7 +13,7 @@ fn me() -> Author {
     Author { id: "u1".into(), name: "TEST MEDIC".into(), role: "Medic".into(), verified: true }
 }
 fn ev(c: &str, body: Body) -> Event {
-    Event { id: uuid::Uuid::new_v4().to_string(), casualty: c.into(), at: 1000, recorded: 1000, author: me(), device: "d".into(), method: Method::Tap, confirmed: true, body }
+    Event { id: uuid::Uuid::new_v4().to_string(), casualty: c.into(), at: 1000, recorded: 1000, author: me(), device: "d".into(), method: Method::Tap, confirmed: true, check: None, body }
 }
 fn tq(c: &str) -> Event {
     ev(c, Body::Tq { limb: Limb::RLeg, action: TqAction::Applied, kind: None })

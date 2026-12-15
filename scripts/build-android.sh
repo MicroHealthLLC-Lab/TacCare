@@ -1,10 +1,17 @@
 #!/bin/bash
 # build-android.sh debug x86_64    an emulator build that tests can drive
 # build-android.sh release aarch64 the build for real phones
+# build-android.sh inspect x86_64  the release build, minified the same way, that tests can drive
 # Needs ANDROID_HOME, NDK_HOME and JAVA_HOME. Prints the APK path, or fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-kind=${1:-release}; target=${2:-aarch64}
+kind=${1:-release}; target=${2:-aarch64}; flag=()
+case $kind in
+  debug) flag=(--debug) ;;
+  inspect) flag=(--features inspect); kind=release; inspect=1 ;;
+  release) ;;
+  *) echo "Unknown kind: $kind" >&2; exit 2 ;;
+esac
 ./scripts/get-models.sh
 export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android=$PWD/scripts/ndk/arm64-v8a/android.toolchain.cmake
 export CMAKE_TOOLCHAIN_FILE_x86_64_linux_android=$PWD/scripts/ndk/x86_64/android.toolchain.cmake
@@ -15,7 +22,8 @@ export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=$args BINDGEN_EXTRA_CLANG_
 apk=src-tauri/gen/android/app/build/outputs/apk/universal/$kind/app-universal-$kind.apk
 # An old APK must never pass for a new one.
 [ ! -e "$apk" ] || mv -f "$apk" "$apk.previous"
-flag=(); [ "$kind" = debug ] && flag=(--debug)
 (cd src-tauri && tauri android build "${flag[@]}" --apk --target "$target")
 [ -f "$apk" ] || { echo "No APK was produced." >&2; exit 1; }
+# Renamed so that it is never handed out as the release.
+if [ -n "${inspect:-}" ]; then mv -f "$apk" "${apk%-release.apk}-inspect.apk"; apk=${apk%-release.apk}-inspect.apk; fi
 echo "$PWD/$apk"

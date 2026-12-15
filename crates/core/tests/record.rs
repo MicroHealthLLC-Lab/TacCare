@@ -6,7 +6,7 @@ const T0: Ms = 1_781_531_520_000; // 2026-06-15 13:52 UTC
 const MIN: Ms = 60_000;
 
 fn ev(n: u8, at: Ms, body: Body) -> Event {
-    Event { id: format!("00000000-0000-4000-8000-0000000000{n:02x}"), casualty: "00000000-0000-4000-8000-00000000c001".into(), at, recorded: at + 1000, author: Author { id: "m1".into(), name: "TEST MEDIC".into(), role: "Medic".into(), verified: true }, device: "dev1".into(), method: Method::Tap, confirmed: true, body }
+    Event { id: format!("00000000-0000-4000-8000-0000000000{n:02x}"), casualty: "00000000-0000-4000-8000-00000000c001".into(), at, recorded: at + 1000, author: Author { id: "m1".into(), name: "TEST MEDIC".into(), role: "Medic".into(), verified: true }, device: "dev1".into(), method: Method::Tap, confirmed: true, check: None, body }
 }
 fn sample() -> Vec<Event> {
     vec![

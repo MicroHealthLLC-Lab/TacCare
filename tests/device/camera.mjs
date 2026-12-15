@@ -1,0 +1,13 @@
+// Camera and microphone through the real screens. SERIAL=... PW_HOME=... node tests/device/camera.mjs [dir]   Erases the app's data.
+import { execFileSync } from "node:child_process"; import fs from "node:fs"; import assert from "node:assert"; import { android, setup } from "../ui/lib.mjs";
+const S = process.env.SERIAL, APP = "com.microhealth.taccare", out = process.argv[2]; const adb = (...a) => execFileSync("adb", ["-s", S, ...a]).toString(); const wait = ms => new Promise(r => setTimeout(r, ms));
+adb("shell", "pm", "clear", APP); for (const g of ["CAMERA", "RECORD_AUDIO"]) adb("shell", "pm", "grant", APP, `android.permission.${g}`); adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`); await wait(4000);
+const dev = (await android.devices()).find(d => d.serial() === S); const p = await (await dev.webView({ pkg: APP }, { timeout: 20000 })).page(); p.setDefaultTimeout(15000); const errs = []; p.on("pageerror", e => errs.push(String(e))); p.on("console", m => m.type() === "error" && errs.push(m.text()));
+const shot = async n => { if (out) { const c = await p.context().newCDPSession(p); fs.writeFileSync(`${out}/${n}.png`, Buffer.from((await c.send("Page.captureScreenshot")).data, "base64")); } };
+try {
+  await setup(p); await p.getByRole("button", { name: "Start a casualty" }).click(); await p.locator(".card-pages").waitFor();
+  await p.getByRole("button", { name: /photo|camera/i }).first().click(); const shutter = p.getByRole("button", { name: "Take photo" }); await shutter.waitFor(); await p.waitForFunction(() => { const v = document.querySelector("video"); return v && v.videoWidth > 0; }); await wait(800); await shot("c1-camera"); await shutter.click(); await p.getByText("1 saved").waitFor(); await wait(1500);
+  const n = await p.evaluate(async () => { const r = await window.__TAURI__.core.invoke("casualties"); const e = r[0].events.find(e => e.body.t === "Photo"); return (await window.__TAURI__.core.invoke("photo_get", { id: e.body.photo, thumb: false })).length; }); assert(n > 5000); console.log(`ok  photo taken and stored encrypted, ${Math.round(n * .75 / 1024)} KB`);
+  await p.locator(".sheet > header .tool").click(); const mic = p.getByRole("button", { name: /Hold to talk/ }); await mic.dispatchEvent("pointerdown"); await wait(2500); await shot("c2-listening"); await mic.dispatchEvent("pointerup"); await wait(4000); await shot("c3-after"); console.log("ok  microphone opened and closed:", (await p.locator("body").innerText()).match(/(nothing heard|did not|no speech|hear)[^\n]*/i)?.[0] ?? "no message");
+  assert.deepEqual(errs, []); console.log("PASS");
+} catch (e) { await shot("fail"); console.log("FAIL", e.message.slice(0, 500), errs); process.exitCode = 1; } await dev.close(); process.exit();

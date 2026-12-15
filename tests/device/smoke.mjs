@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process"; import fs from "node:fs"; imp
 import { android, setup, pin } from "../ui/lib.mjs";
 const S = process.env.SERIAL, APP = "com.microhealth.taccare", out = process.argv[2];
 const adb = (...a) => execFileSync("adb", ["-s", S, ...a]).toString();
+// The app's own files: run-as for a debug build, root (adb root) for a minified one.
+const AS = adb("shell", "id -u").trim() === "0" ? `cd /data/data/${APP} &&` : `run-as ${APP}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let dev;
 /** Opens the app and attaches to its web view. A connection made before a restart keeps
@@ -45,8 +47,8 @@ try {
     [seen] = await call("sync_test"); assert(seen.ok, seen.message); [seen, ms] = await call("sync_now"); assert(seen.ok && seen.sent >= 2 && !seen.kept_back.length, JSON.stringify(seen)); step(`synced ${seen.sent} entries in ${ms} ms: ${seen.message}`);
     const [u] = await call("usage"); assert.equal(u.unsynced_entries, 0);
   }
-  const inode = () => adb("shell", `run-as ${APP} stat -c %i vault/records.db`).trim(); const before = inode(); const [, wiped] = await call("wipe");
-  assert.equal((await call("boot"))[0].state, "setup"); assert.equal((await call("stubs").catch(() => [[]]))[0].length, 0); assert.equal(adb("shell", `run-as ${APP} ls vault/photos`).trim(), ""); assert(!adb("shell", `run-as ${APP} ls vault`).includes("vault.json"), "the old keys are still there");
-  assert.equal(adb("shell", `run-as ${APP} grep -rlaE 'TEST, MEDIC|TEST-ADAMS|9999900001' . 2>/dev/null || true`).trim(), "", "readable details left behind"); step(`emergency wipe in ${wiped} ms: keys, records and photos gone${inode() === before ? "" : ", new database file"}`);
+  const inode = () => adb("shell", `${AS} stat -c %i vault/records.db`).trim(); const before = inode(); const [, wiped] = await call("wipe");
+  assert.equal((await call("boot"))[0].state, "setup"); assert.equal((await call("stubs").catch(() => [[]]))[0].length, 0); assert.equal(adb("shell", `${AS} ls vault/photos`).trim(), ""); assert(!adb("shell", `${AS} ls vault`).includes("vault.json"), "the old keys are still there");
+  assert.equal(adb("shell", `${AS} grep -rlaE 'TEST, MEDIC|TEST-ADAMS|9999900001' . 2>/dev/null || true`).trim(), "", "readable details left behind"); step(`emergency wipe in ${wiped} ms: keys, records and photos gone${inode() === before ? "" : ", new database file"}`);
   assert.deepEqual(p.errors, []); console.log("PASS");
 } catch (e) { await shot(p, "fail"); console.log("FAIL", e.message.slice(0, 900), p.errors); process.exitCode = 1; } finally { await dev.close().catch(() => {}); process.exit(); }

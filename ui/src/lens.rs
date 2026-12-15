@@ -188,7 +188,7 @@ pub fn listen_findings(a: App) {
         let device = a.boot.with_untracked(|b| b.device.clone());
         let author = a.author();
         let at = v["at"].as_i64().unwrap_or_else(now_ms);
-        a.push(items.into_iter().map(|body| Event { id: new_id(), casualty: c.into(), at, recorded: now_ms(), author: author.clone(), device: device.clone(), method: Method::Photo, confirmed: false, body }).collect());
+        a.push(items.into_iter().map(|body| Event { id: new_id(), casualty: c.into(), at, recorded: now_ms(), author: author.clone(), device: device.clone(), method: Method::Photo, confirmed: false, check: None, body }).collect());
     });
     spawn_local(async move {
         native::listen("photo-findings", f.as_ref().unchecked_ref()).await;

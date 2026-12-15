@@ -346,7 +346,7 @@ impl Store {
         let id = uuid::Uuid::new_v4().to_string();
         let number: u32 = self.db()?.query_row("SELECT COALESCE(MAX(number),0)+1 FROM casualty", [], |r| r.get(0))?;
         self.add_casualty(&id, number, now)?;
-        let e = Event { id: uuid::Uuid::new_v4().to_string(), casualty: id.clone(), at: now, recorded: now, author: author.clone(), device: device.into(), method: taccare_core::Method::Tap, confirmed: true, body: Body::Created { number } };
+        let e = Event { id: uuid::Uuid::new_v4().to_string(), casualty: id.clone(), at: now, recorded: now, author: author.clone(), device: device.into(), method: taccare_core::Method::Tap, confirmed: true, check: None, body: Body::Created { number } };
         self.append(&[e], false)?;
         Ok(id)
     }

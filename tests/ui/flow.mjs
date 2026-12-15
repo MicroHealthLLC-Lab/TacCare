@@ -4,10 +4,13 @@ import assert from "node:assert"; import path from "node:path"; import { serve, 
 const ROSTER = path.resolve(import.meta.dirname, "../../docs/roster"); const [s, url] = await serve(); const b = await launch();
 const btn = (p, name, exact = false) => p.getByRole("button", { name, exact });
 try {
-  for (const [w, h] of [[320, 568], [390, 844], [720, 840], [1280, 800], [844, 390]]) {
+  for (const [w, h] of [[320, 568], [390, 844], [720, 840], [1280, 800], [844, 390], [640, 360]]) {
     const p = await open(b, url, w, h); p.setDefaultTimeout(8000); await setup(p); await btn(p, "Start a casualty").click(); await btn(p, "Tourniquet right leg now").click();
     await btn(p, "Undo").waitFor(); assert.match(await p.locator("body").innerText(), /TQ R Leg/);
     for (const m of ["Body", "Talk", "Card"]) { await btn(p, m, true).click(); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${m} is wider than ${w}`); }
+    assert(await p.getByText("TQ R Leg").first().evaluate(n => { const r = n.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.bottom - 3); return e && (n.contains(e) || e.contains(n)) && r.right <= innerWidth; }), `tourniquet timer hidden at ${w}x${h}`);
+    // With the Undo panel up, nothing that records care may be under it.
+    await btn(p, "Body", true).click(); await btn(p, "Undo").waitFor(); const hid = await p.evaluate(() => [...document.querySelectorAll(".rail button")].filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !b.contains(e); }).length); assert.equal(hid, 0, `${hid} treatment buttons covered at ${w}x${h}`);
     assert.deepEqual(p.errors, []); await p.context().close(); console.log(`ok  ${w}x${h}`);
   }
   const p = await open(b, url); p.setDefaultTimeout(8000); await setup(p);

@@ -61,7 +61,7 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                 let id = uuid::Uuid::new_v4().to_string();
                 let now = js_sys::Date::now() as i64;
                 let author: Author = serde_json::from_value(a["author"].clone()).unwrap_or_default();
-                let e = Event { id: uuid::Uuid::new_v4().to_string(), casualty: id.clone(), at: now, recorded: now, author, device: "browser".into(), method: Method::Tap, confirmed: true, body: Body::Created { number: n } };
+                let e = Event { id: uuid::Uuid::new_v4().to_string(), casualty: id.clone(), at: now, recorded: now, author, device: "browser".into(), method: Method::Tap, confirmed: true, check: None, body: Body::Created { number: n } };
                 let r = Rec { id: id.clone(), number: n, events: vec![e] };
                 d.since_lock.push(id);
                 d.recs.push(r.clone());

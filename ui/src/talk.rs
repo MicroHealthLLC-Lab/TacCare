@@ -82,10 +82,10 @@ pub fn apply(a: App, text: &str) {
     let now = now_ms();
     let when = |h: Option<u16>| h.map(|h| resolve_hhmm(h, now, a.offset().unwrap_or(0)));
     let (ask, ready): (Vec<_>, Vec<_>) = h.items.into_iter().partition(|i| i.need.is_some());
-    let mut items: Vec<(Option<Ms>, Body)> = ready.into_iter().map(|i| (when(i.hhmm), i.body)).collect();
-    items.extend(h.notes.into_iter().map(|text| (None, Body::Note { text })));
+    let mut items: Vec<_> = ready.into_iter().map(|i| (when(i.hhmm), i.body, i.warn)).collect();
+    items.extend(h.notes.into_iter().map(|text| (None, Body::Note { text }, None)));
     if !items.is_empty() {
-        a.record_all(items, Method::Voice, false);
+        a.record_checked(items, Method::Voice, false);
     }
     a.heard.set((!ask.is_empty()).then(|| voice::Heard { items: ask, ..Default::default() }));
     if a.gate.get_untracked() == Gate::Open && !a.fire.get_untracked() {
@@ -168,7 +168,7 @@ pub fn TalkView() -> impl IntoView {
                     let (what, big, t) = parts(a, &e);
                     let (open, gone) = (e.id.clone(), e.id.clone());
                     view! { <div class="unsure-row">
-                        <button class="main" on:click=move |_| a.sheet.set(Some(Sheet::Entry(open.clone())))><span>{what}</span><b>{big}</b><i>{t}</i></button>
+                        <button class="main" on:click=move |_| a.sheet.set(Some(Sheet::Entry(open.clone())))><span>{what}</span><b>{big}</b><i>{t}</i>{e.check.clone().map(|c| view! { <em>{c}</em> })}</button>
                         <button class="x" aria-label="Remove" on:click=move |_| a.void(vec![gone.clone()])>{icon("close")}</button>
                     </div> }
                 }).collect_view()}
