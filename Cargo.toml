@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+exclude = ["ui", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+license = "LicenseRef-MicroHealth-Proprietary"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"

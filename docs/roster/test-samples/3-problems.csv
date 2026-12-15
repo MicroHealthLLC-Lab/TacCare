@@ -1,0 +1,8 @@
+Name,Rank,SSN,DOD ID,Blood,Allergies
+"Test-Adams, Jordan A",SSG,000-00-0417,9999900001,0+,NKDA
+"Test-Baker, Casey",SPC,2280,999990002,A,Penicillin
+"Test-Cruz, Morgan L",HM2,9031,9.9999E+09,B+,?
+"Test-Diaz, Riley T",PFC,516,9999900004,AB+,
+"Test-Diaz, Riley",PFC,0516,9999900004,AB-,NKDA
+,,,,,
+Total: 5,,,,,

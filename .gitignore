@@ -1,0 +1,13 @@
+target/
+dist/
+node_modules/
+*.keystore
+*.jks
+.env
+*.litertlm
+*.gguf
+ggml-*.bin
+.gradle/
+build/
+local.properties
+key.properties

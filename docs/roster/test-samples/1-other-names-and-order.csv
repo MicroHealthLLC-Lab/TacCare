@@ -1,0 +1,5 @@
+EDIPI,LNAME,FNAME,Middle,Grade,Branch,Gender,BT,ALLERGY,SSN4,Company,Shoe Size
+9999900001,Test-Adams,Jordan,A,E-6,Army,Male,O POS,None known,0417,B Co,11
+9999900002,Test-Baker,Casey,,E-4,Army,Female,A NEG,PCN,2280,B Co,8
+9999900003,Test-Cruz,Morgan,L,E-5,Navy,Female,B Positive,"sulfa, latex",9031,B Co,7
+9999900004,Test-Diaz,Riley,T,E-3,Army,Male,AB+,,5516,B Co,10
