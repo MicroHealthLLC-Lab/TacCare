@@ -23,6 +23,9 @@ export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=$args BINDGEN_EXTRA_CLANG_
 apk=src-tauri/gen/android/app/build/outputs/apk/universal/$kind/app-universal-$kind.apk
 # An old APK must never pass for a new one.
 [ ! -e "$apk" ] || mv -f "$apk" "$apk.previous"
+# A release run sets TACCARE_VERSION, and TACCARE_AAB=1 when it has the store key.
+[ -z "${TACCARE_VERSION:-}" ] || flag+=(--config "{\"version\":\"$TACCARE_VERSION\"}")
+[ "${TACCARE_AAB:-}" != 1 ] || flag+=(--aab)
 (cd src-tauri && tauri android build "${flag[@]}" --apk --target "$target")
 [ -f "$apk" ] || { echo "No APK was produced." >&2; exit 1; }
 # Renamed so that it is never handed out as the release.

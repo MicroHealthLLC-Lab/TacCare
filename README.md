@@ -23,7 +23,7 @@ Android 10 or later, 64-bit, 6 GB of memory or more. Download the APK from this 
 - Photo descriptions need one 2.5 GB download over Wi-Fi: Menu, Settings, About.
 - Screenshots are blocked on purpose.
 
-There is no iPhone download yet: it needs an Apple developer team to sign it. The iPhone app is built and opened on Apple's simulator on every push. It has no photo descriptions.
+There is no iPhone download yet: it needs an Apple developer team to sign it. The iPhone app is built and opened on Apple's simulator on every push.
 
 ## Test
 
@@ -42,7 +42,18 @@ scripts/build-android.sh release aarch64   # phones
 scripts/build-android.sh debug x86_64      # emulator, can be driven by the device test
 ```
 
-Without `ANDROID_KEYSTORE_PATH` the release build is signed with the debug key: fine for testing, not for distribution.
+Without `ANDROID_KEYSTORE_PATH` a local release build is signed with the debug key and is never published.
+
+## Releases
+
+Every push to `main` publishes a release with the APK, the same way TueriTerm and TueriDev do. The version is one above the highest tag; change `version` in `src-tauri/tauri.conf.json` to start a new minor version.
+
+| Repository secrets | Result |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` all set | `TacCare-<version>-android.apk`, which installs over the last one and keeps its records, and an `.aab` for the Play Store |
+| Any missing | `TacCare-<version>-android-test.apk`, signed with a key made for that run. Each new one needs the old one uninstalled, which erases its records |
+
+`scripts/check-apk.sh` refuses to publish an APK that is debuggable, signed with the debug key, the wrong version, or asks for permissions TacCare does not need.
 
 ## Design rules
 

@@ -1,0 +1,100 @@
+# Every push to main becomes a release with the Android APK attached, the way TueriTerm and
+# TueriDev do it.
+#
+# Version: MAJOR.MINOR from src-tauri/tauri.conf.json, the patch one above the highest tag.
+# Signing: with ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and
+# ANDROID_KEY_PASSWORD set, the APK and a Play Store bundle are signed with that key. Without
+# all four, the APK is signed with a key made for this run alone and named -android-test.apk:
+# a phone installs it, but the next test build needs this one uninstalled first.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "*.md", "tests/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+# One at a time: the next version is read from the tags when a run starts.
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          line=$(jq -r .version src-tauri/tauri.conf.json | cut -d. -f1,2)
+          last=$(git tag --list "v$line.*" | sed "s/^v$line\.//" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          echo "version=$line.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: rustup target add aarch64-linux-android wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            src-tauri
+            ui
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libclang-dev > /dev/null
+          ndk=$(sed -n 's/.*ndkVersion = "\(.*\)"/\1/p' src-tauri/gen/android/app/build.gradle.kts)
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/bin" && echo "$HOME/bin" >> "$GITHUB_PATH"
+          curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$HOME/bin"
+          npm install -g @tauri-apps/cli@2.13.0
+      - run: cargo test --workspace
+      - name: Build and sign
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          STORE_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          STORE_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" TACCARE_VERSION="$VERSION"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          if [ -n "$STORE_KEY" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$STORE_ALIAS" ] && [ -n "$STORE_KEY_PASSWORD" ]; then
+            printf '%s' "$STORE_KEY" | tr -d '[:space:]' | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+            export ANDROID_KEYSTORE_PASSWORD="$STORE_PASSWORD" ANDROID_KEY_ALIAS="$STORE_ALIAS" ANDROID_KEY_PASSWORD="$STORE_KEY_PASSWORD" TACCARE_AAB=1
+            name="TacCare-$VERSION-android"
+          else
+            echo "::notice title=Android test build::No complete set of Android signing secrets. The APK is signed with a key made for this run alone."
+            ANDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 16); echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
+            export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" ANDROID_KEY_ALIAS=throwaway
+            keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -alias throwaway -keyalg RSA -keysize 3072 -validity 10000 \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD -dname "CN=TacCare test build" > /dev/null
+            name="TacCare-$VERSION-android-test"
+          fi
+          scripts/build-android.sh release aarch64
+          mkdir -p out
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "out/$name.apk"
+          [ "${TACCARE_AAB:-}" != 1 ] || cp "$(find src-tauri/gen/android/app/build/outputs/bundle -name '*-release.aab' | head -1)" "out/$name.aab"
+          scripts/check-apk.sh "out/$name.apk" "$VERSION"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          {
+            echo "**Made-up patients only.** No clinician has reviewed the drug lists, timers or dictation words."
+            echo
+            echo "Open the \`.apk\` on an Android phone (Android 10 or later, 64-bit, 6 GB of memory or more) and allow the install when asked."
+            if ls out/*-android-test.apk > /dev/null 2>&1; then
+              echo
+              echo "This is a **test build**, signed with a one-off key. Uninstall an earlier TacCare first. **That erases its records**, so sync or export anything you want to keep."
+            fi
+            echo; echo "### Changes"; echo
+            git log -1 --format=%B | sed '/^Co-Authored-By:/d'
+            echo; echo "### Checksums (SHA-256)"; echo; echo '```'; (cd out && sha256sum *); echo '```'
+          } > notes.md
+          gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "TacCare $VERSION" --notes-file notes.md --prerelease

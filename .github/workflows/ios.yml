@@ -1,7 +1,9 @@
 name: iPhone
 on:
   push:
+    branches: ["**"]
     paths-ignore: ["docs/**", "*.md"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -24,7 +26,7 @@ jobs:
           curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-aarch64-apple-darwin.tar.gz | tar xz -C "$HOME/bin"
           command -v xcodegen >/dev/null || brew install xcodegen
           cargo install tauri-cli --version 2.13.0 --locked
-      - run: scripts/get-models.sh
+      - run: scripts/get-models.sh && scripts/get-ios-engine.sh
       - run: cargo tauri ios init --ci
         working-directory: src-tauri
       - run: cargo tauri ios build --debug --target aarch64-sim
@@ -38,3 +40,37 @@ jobs:
           name: ios
           path: out
           if-no-files-found: ignore
+
+  # Loads the real photo model (2.5 GB) in the simulator and describes a public-domain US
+  # military training photo. Started by hand: it is slow and the download is large.
+  photo-model:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-ios-sim aarch64-apple-ios wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            src-tauri
+            ui
+      - run: |
+          mkdir -p "$HOME/bin" && echo "$HOME/bin" >> "$GITHUB_PATH"
+          curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-aarch64-apple-darwin.tar.gz | tar xz -C "$HOME/bin"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cargo install tauri-cli --version 2.13.0 --locked
+          scripts/get-models.sh && scripts/get-ios-engine.sh
+      - run: cargo tauri ios init --ci && cargo tauri ios build --debug --target aarch64-sim --features inspect
+        working-directory: src-tauri
+        env:
+          GGML_NATIVE: "OFF"
+      - run: |
+          mkdir -p look
+          url=$(sed -n 's/.*VISION_URL: &str = "\(.*\)";/\1/p' src-tauri/src/lib.rs); sum=$(sed -n 's/.*VISION_SHA: &str = "\(.*\)";/\1/p' src-tauri/src/lib.rs)
+          curl -sSfL --retry 3 -o look/model.litertlm "$url"; echo "$sum  look/model.litertlm" | shasum -a 256 -c -
+          curl -sSfL -A TacCare-test/0.1 -o look/photo.jpg 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Tourniquet_application.jpg/1280px-Tourniquet_application.jpg'
+          SIMCTL_CHILD_TACCARE_LOOK="$PWD/look" scripts/ios-smoke.sh
+          for _ in $(seq 120); do [ -f look/result.txt ] && break; sleep 5; done
+          cat look/result.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          ! grep -q FAILED look/result.txt && grep -qi tourniquet look/result.txt

@@ -20,6 +20,8 @@ struct MsArgs: Decodable { let ms: Int }
 struct SeeArgs: Decodable { let jpeg: String; let codes: Bool? }
 struct PdfArgs: Decodable { let pdf: String }
 struct ShareArgs: Decodable { let name: String; let mime: String; let data: String }
+struct PathArgs: Decodable { let path: String }
+struct AskArgs: Decodable { let jpeg: String; let prompt: String }
 struct HandlerArgs: Decodable { let handler: Channel }
 
 private let deviceTag = Data("taccare.device".utf8)
@@ -28,7 +30,15 @@ private let ecies: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA25
 
 struct Coded: Error { let code: String; let message: String }
 
+#if targetEnvironment(simulator)
+private let isSimulator = true
+#else
+private let isSimulator = false
+#endif
+
 class TacCarePlugin: Plugin {
+  private let gemma = Gemma()
+  private let eyes = DispatchQueue(label: "taccare.vision", qos: .userInitiated)
   private let queue = DispatchQueue(label: "taccare.plugin", qos: .userInitiated)
   private let monitor = NWPathMonitor()
   private var path: NWPath?
@@ -190,7 +200,7 @@ class TacCarePlugin: Plugin {
     lowMemory.append(try invoke.parseArgs(HandlerArgs.self).handler)
     invoke.resolve()
   }
-  @objc private func memoryWarning() { lowMemory.forEach { $0.send([:]) } }
+  @objc private func memoryWarning() { dropVision(); lowMemory.forEach { $0.send([:]) } }
 
   @objc public func share(_ invoke: Invoke) throws {
     let a = try invoke.parseArgs(ShareArgs.self)
@@ -274,9 +284,30 @@ class TacCarePlugin: Plugin {
 
   // MARK: photo model
 
-  @objc public func visionLoad(_ invoke: Invoke) throws { invoke.reject("The photo model is not available on iPhone yet.", code: "unavailable") }
-  @objc public func visionAsk(_ invoke: Invoke) throws { invoke.reject("The photo model is not available on iPhone yet.", code: "unavailable") }
-  @objc public func visionUnload(_ invoke: Invoke) throws { invoke.resolve() }
+  // Own queue: an answer takes seconds, and keys and scanning must not wait for it.
+  @objc public func visionLoad(_ invoke: Invoke) throws {
+    let a = try invoke.parseArgs(PathArgs.self)
+    eyes.async {
+      // Below this the system closes the app while the model loads.
+      guard self.gemma.loaded || os_proc_available_memory() > 1_800_000_000 || isSimulator else { return invoke.reject("Not enough free memory.", code: "memory") }
+      do { try self.gemma.load(a.path); invoke.resolve() } catch { self.gemma.unload(); invoke.reject("The photo model did not start.", code: "failed") }
+    }
+  }
+  @objc public func visionAsk(_ invoke: Invoke) throws {
+    let a = try invoke.parseArgs(AskArgs.self)
+    eyes.async {
+      do { invoke.resolve(["text": try self.gemma.ask(a.jpeg, a.prompt)]) } catch { invoke.reject("The photo model gave no answer.", code: "failed") }
+    }
+  }
+  @objc public func visionUnload(_ invoke: Invoke) throws {
+    gemma.stop()
+    eyes.async { self.gemma.unload(); invoke.resolve() }
+  }
+  /// The graphics chip may not be used in the background, and memory is needed elsewhere.
+  @objc private func dropVision() {
+    gemma.stop()
+    eyes.async { self.gemma.unload() }
+  }
 }
 
 @_cdecl("init_plugin_taccare")

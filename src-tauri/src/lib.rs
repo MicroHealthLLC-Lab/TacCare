@@ -357,7 +357,7 @@ async fn models(app: AppHandle) -> Res<Models> {
         let ram = app.phone().info().ram_mb;
         let falls = vision_falls(&app);
         let e = relock(&app.state::<App>().eyes).progress;
-        let supported = cfg!(target_os = "android") && ram >= VISION_RAM_MB && falls < 2;
+        let supported = cfg!(mobile) && ram >= VISION_RAM_MB && falls < 2;
         Ok(Models {
             speech: true,
             vision: vision_path(&app)?.exists(),
@@ -367,7 +367,6 @@ async fn models(app: AppHandle) -> Res<Models> {
             note: match e {
                 Some(n) => format!("Downloading: {}%", n * 100 / VISION_SIZE),
                 None if falls >= 2 => "The photo model closed the app twice on this phone, so it is off. Photos still work.".into(),
-                None if cfg!(target_os = "ios") => "Photo descriptions are not on iPhone yet. Photos still work.".into(),
                 None if !supported => "This phone does not have enough memory to describe photos. Photos still work.".into(),
                 None => String::new(),
             },
@@ -407,6 +406,26 @@ async fn install_vision(app: AppHandle) -> Res<()> {
     })
     .await
     .map_err(|_| "Try again.".to_string())?
+}
+
+/// Test builds only: describes TACCARE_LOOK/photo.jpg with TACCARE_LOOK/model.litertlm and
+/// writes what happened beside them. The iPhone simulator has no other way in.
+#[cfg(feature = "inspect")]
+fn look_test(app: AppHandle) {
+    let Ok(dir) = std::env::var("TACCARE_LOOK") else { return };
+    std::thread::spawn(move || {
+        let dir = std::path::PathBuf::from(dir);
+        let t = Instant::now();
+        let r = (|| -> Result<String, String> {
+            let jpeg = B64.encode(std::fs::read(dir.join("photo.jpg")).map_err(|e| e.to_string())?);
+            app.phone().vision_load(&dir.join("model.litertlm").to_string_lossy()).map_err(|e| format!("load: {e:?}"))?;
+            let loaded = t.elapsed();
+            let a = app.phone().vision_ask(&jpeg, taccare_core::photo::PROMPT).map_err(|e| format!("ask: {e:?}"))?;
+            app.phone().vision_unload();
+            Ok(format!("loaded in {loaded:.1?}, answered in {:.1?}\nsuggestions: {:?}\nraw: {a}", t.elapsed() - loaded, taccare_core::photo::parse(&a)))
+        })();
+        let _ = std::fs::write(dir.join("result.txt"), r.unwrap_or_else(|e| format!("FAILED {e}")));
+    });
 }
 
 /// Look at one saved photo and offer what was seen as suggestions.
@@ -600,6 +619,8 @@ pub fn run() {
                 let _ = store.put_plain("device", &d);
                 d
             });
+            #[cfg(feature = "inspect")]
+            look_test(app.handle().clone());
             let speech = Arc::new(Mutex::new(Ears::default()));
             let quiet = Arc::new(AtomicBool::new(prefs(&store).radio_silent));
             app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default(), eyes: Default::default(), looking: Default::default() });

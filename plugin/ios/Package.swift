@@ -19,10 +19,11 @@ let package = Package(
     .package(name: "Tauri", path: "../.tauri/tauri-api")
   ],
   targets: [
+    .target(name: "CLiteRTLM", path: "CLiteRTLM", exclude: ["LICENSE"]),
     .target(
       name: "tauri-plugin-taccare",
       dependencies: [
-        .byName(name: "Tauri")
+        .byName(name: "Tauri"), "CLiteRTLM",
       ],
       path: "Sources")
   ]
