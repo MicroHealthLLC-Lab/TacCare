@@ -10,6 +10,7 @@ pub mod handoff;
 pub mod ident;
 pub mod model;
 pub mod pdf;
+pub mod photo;
 pub mod roster;
 pub mod timers;
 pub mod voice;

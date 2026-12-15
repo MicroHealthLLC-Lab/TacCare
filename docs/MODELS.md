@@ -82,3 +82,16 @@ On an iPhone 12 Pro and a 2020 Android with 6 GB, run about 100 moulage or simul
 - [Gemma 4 E2B for LiteRT-LM](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm), [4-bit GGUF](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf), [speeds](https://developers.google.com/edge/litert-lm/models/gemma-4), [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM)
 - [LFM licence](https://huggingface.co/LiquidAI/LFM3-VL-2B/raw/main/LICENSE), [structured photo test](https://huggingface.co/LiquidAI/LFM2.5-VL-450M-Extract) (run by Liquid AI)
 - [whisper-tiny](https://huggingface.co/openai/whisper-tiny), [whisper.cpp files](https://huggingface.co/ggerganov/whisper.cpp), [Whisper invention study](https://arxiv.org/abs/2402.08021)
+
+## Results so far (15 December 2026)
+
+Gemma 4 E2B in the real app, on an Android 14 emulator with 6 GB of memory, processor only, two public-domain US military training photos:
+
+| Photo | Time | Memory while loaded | Suggestions | Right? |
+|---|---|---|---|---|
+| Thigh bleeding, tourniquet going on | 28 s, includes loading | 2.35 GB | Laceration right thigh; laceration left thigh; tourniquet visible | Right thigh and tourniquet yes. Left thigh no. |
+| Manikin, chest and head wounds | 17 s | 2.35 GB | Wound head; wound chest, side not clear; tourniquet visible | Plausible |
+
+Memory fell back after the 30-second unload. Two photos on an emulator prove that it runs, not that it is accurate or that a real 2020 phone can hold it. The 100-image test above is still to be done. If the model closes the app twice in a row, TacCare turns it off and says so.
+
+To load the model without downloading it in the app (debug builds): push the file to `/data/local/tmp/g.litertlm`, then run `tests/device/photo.mjs`.

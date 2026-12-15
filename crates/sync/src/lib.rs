@@ -451,5 +451,6 @@ fn download(job: &Job, c: &Client, r: &mut SyncReport) -> Res<Vec<String>> {
     Ok(changed)
 }
 
+pub mod fetch;
 #[cfg(test)]
 mod live;

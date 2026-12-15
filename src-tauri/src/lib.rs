@@ -8,7 +8,7 @@ use taccare_core::api::*;
 use taccare_core::{Author, Event};
 use taccare_store::{State as Vault, Store, Stub, Unlock, Usage};
 use taccare_speech::Speech;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_taccare::{Fail, PhoneExt};
 
 type Res<T> = Result<T, String>;
@@ -20,7 +20,25 @@ pub struct App {
     /// Radio silence, readable without the store so that it can stop a sync in progress.
     quiet: Arc<AtomicBool>,
     syncing: Arc<AtomicBool>,
+    eyes: Mutex<Eyes>,
+    /// One photo at a time.
+    looking: Mutex<()>,
 }
+
+/// The photo model as the app sees it. The model itself lives in the phone plugin.
+#[derive(Default)]
+struct Eyes {
+    loaded: bool,
+    used: Option<Instant>,
+    progress: Option<u64>,
+}
+const VISION_FILE: &str = "gemma-4-E2B-it.litertlm";
+const VISION_URL: &str = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm";
+const VISION_SIZE: u64 = 2_481_831_936;
+const VISION_SHA: &str = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415";
+/// Phones sold as 6 GB report about 5.4 to 5.7.
+const VISION_RAM_MB: u32 = 5200;
+const EYES_IDLE: Duration = Duration::from_secs(30);
 
 /// The speech model, in memory only around the time it is used.
 #[derive(Default)]
@@ -261,9 +279,15 @@ async fn wipe(app: AppHandle) -> Res<()> {
 
 #[tauri::command]
 async fn photo_add(app: AppHandle, casualty: String, id: String, jpeg: String, thumb: String) -> Res<()> {
-    with(&app, move |s, _| {
+    with(&app, move |s, app| {
         let (j, t) = (B64.decode(jpeg).map_err(|_| "Bad picture.")?, B64.decode(thumb).map_err(|_| "Bad picture.")?);
-        s.add_photo(&casualty, &id, now(), &j, &t).map_err(e)
+        s.add_photo(&casualty, &id, now(), &j, &t).map_err(e)?;
+        // Saved first. Describing it is extra, happens later, and may fail quietly.
+        if prefs(s).photo_ai && vision_path(app)?.exists() {
+            let app = app.clone();
+            std::thread::spawn(move || look(&app, &casualty, &id));
+        }
+        Ok(())
     })
     .await
 }
@@ -309,15 +333,136 @@ async fn share_template(app: AppHandle) -> Res<()> {
     app.phone().share("TacCare roster template.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", &x).map_err(say)
 }
 
+fn vision_path(app: &AppHandle) -> Res<std::path::PathBuf> {
+    Ok(app.path().app_data_dir().map_err(|_| "No storage.")?.join("models").join(VISION_FILE))
+}
+fn relock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+/// Times the model was started and the app did not live to say it finished.
+fn vision_falls(app: &AppHandle) -> u32 {
+    relock(&app.state::<App>().store).get_plain("vision_falls").unwrap_or(0)
+}
+fn set_vision_falls(app: &AppHandle, n: u32) {
+    let _ = relock(&app.state::<App>().store).put_plain("vision_falls", &n);
+}
+fn drop_eyes(app: &AppHandle) {
+    relock(&app.state::<App>().eyes).loaded = false;
+    app.phone().vision_unload();
+}
+
 #[tauri::command]
-async fn models() -> Models {
-    Models { speech: true, note: "Photo descriptions are not in this version yet.".into(), ..Default::default() }
+async fn models(app: AppHandle) -> Res<Models> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let ram = app.phone().info().ram_mb;
+        let falls = vision_falls(&app);
+        let e = relock(&app.state::<App>().eyes).progress;
+        let supported = cfg!(target_os = "android") && ram >= VISION_RAM_MB && falls < 2;
+        Ok(Models {
+            speech: true,
+            vision: vision_path(&app)?.exists(),
+            vision_supported: supported,
+            vision_loaded: relock(&app.state::<App>().eyes).loaded,
+            vision_mb: (VISION_SIZE / 1_000_000) as u32,
+            note: match e {
+                Some(n) => format!("Downloading: {}%", n * 100 / VISION_SIZE),
+                None if falls >= 2 => "The photo model closed the app twice on this phone, so it is off. Photos still work.".into(),
+                None if cfg!(target_os = "ios") => "Photo descriptions are not on iPhone yet. Photos still work.".into(),
+                None if !supported => "This phone does not have enough memory to describe photos. Photos still work.".into(),
+                None => String::new(),
+            },
+        })
+    })
+    .await
+    .map_err(|_| "Try again.".to_string())?
+}
+
+#[tauri::command]
+async fn install_vision(app: AppHandle) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = app.state::<App>();
+        if st.quiet.load(Ordering::SeqCst) {
+            return Err("Radio silence is on.".to_string());
+        }
+        if !app.phone().info().wifi {
+            return Err("Connect to Wi-Fi first. The file is about 2.5 GB.".into());
+        }
+        {
+            let mut e = relock(&st.eyes);
+            if e.progress.is_some() {
+                return Err("Already downloading.".into());
+            }
+            e.progress = Some(0);
+        }
+        let r = taccare_sync::fetch::fetch(VISION_URL, &vision_path(&app)?, VISION_SIZE, VISION_SHA, &|n| {
+            relock(&st.eyes).progress = Some(n);
+            !st.quiet.load(Ordering::SeqCst)
+        });
+        relock(&st.eyes).progress = None;
+        r.map_err(|e| match e {
+            taccare_sync::Fail::Offline => "The connection dropped. Tap again to continue from where it stopped.".into(),
+            taccare_sync::Fail::Stopped => "Download stopped.".into(),
+            e => e.words(),
+        })
+    })
+    .await
+    .map_err(|_| "Try again.".to_string())?
+}
+
+/// Look at one saved photo and offer what was seen as suggestions.
+fn look(app: &AppHandle, casualty: &str, id: &str) -> Res<String> {
+    let st = app.state::<App>();
+    let _one = relock(&st.looking);
+    let path = vision_path(app)?;
+    if !path.exists() {
+        return Err("The photo model is not installed. See Settings, About.".into());
+    }
+    let info = app.phone().info();
+    if info.ram_mb < VISION_RAM_MB || vision_falls(app) >= 2 {
+        return Err("This phone cannot describe photos. The photo is saved.".into());
+    }
+    if info.hot || (info.battery >= 0.0 && info.battery < 0.15 && !info.charging) {
+        return Err("The phone is too hot or low on battery to describe photos. The photo is saved.".into());
+    }
+    let jpeg = B64.encode(relock(&st.store).photo(id, false).map_err(e)?);
+    // Two models at once is too much for phones this size. Speech can be dropped if idle;
+    // if someone is talking, the photo waits.
+    if info.ram_mb <= 8500 {
+        *relock(&st.speech) = Ears::default();
+    }
+    let falls = vision_falls(app);
+    set_vision_falls(app, falls + 1);
+    let answer = (|| {
+        app.phone().vision_load(&path.to_string_lossy())?;
+        relock(&st.eyes).loaded = true;
+        app.phone().vision_ask(&jpeg, taccare_core::photo::PROMPT)
+    })();
+    set_vision_falls(app, falls.min(if answer.is_ok() { 0 } else { falls }));
+    relock(&st.eyes).used = Some(Instant::now());
+    let answer = answer.map_err(|_| "The photo could not be described. It is saved.".to_string())?;
+    let seen = taccare_core::photo::parse(&answer).ok_or("The photo could not be described. It is saved.")?;
+    if seen.is_empty() {
+        return Ok("Nothing it could name.".into());
+    }
+    let n = seen.len();
+    let items: Vec<taccare_core::Body> = seen.into_iter().map(|text| taccare_core::Body::PhotoFinding { photo: id.into(), text }).collect();
+    let _ = app.emit("photo-findings", serde_json::json!({"casualty": casualty, "at": now(), "items": items}));
+    Ok(format!("{n} suggestion{} to check.", if n == 1 { "" } else { "s" }))
+}
+
+#[tauri::command]
+async fn describe_photo(app: AppHandle, casualty: String, id: String) -> Res<String> {
+    tauri::async_runtime::spawn_blocking(move || look(&app, &casualty, &id)).await.map_err(|_| "Try again.".to_string())?
 }
 
 #[tauri::command]
 async fn transcribe(app: AppHandle, pcm: String) -> Res<String> {
     let ears = app.state::<App>().speech.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        // Speech wins over photo descriptions when memory is short.
+        if relock(&app.state::<App>().eyes).loaded && app.phone().info().ram_mb <= 8500 {
+            drop_eyes(&app);
+        }
         let pcm = taccare_speech::pcm16(&B64.decode(pcm).map_err(|_| "Bad recording.")?);
         let mut e = ears.lock().unwrap_or_else(|p| p.into_inner());
         if e.model.is_none() {
@@ -412,11 +557,20 @@ pub fn run() {
             });
             let speech = Arc::new(Mutex::new(Ears::default()));
             let quiet = Arc::new(AtomicBool::new(prefs(&store).radio_silent));
-            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default() });
+            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default(), eyes: Default::default(), looking: Default::default() });
             // try_lock: never take the model away from a transcription in progress.
             let idle = speech.clone();
+            let handle = app.handle().clone();
             std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(30));
+                std::thread::sleep(Duration::from_secs(10));
+                {
+                    let st = handle.state::<App>();
+                    let free = st.looking.try_lock();
+                    let stale = { let e = relock(&st.eyes); e.loaded && e.used.is_some_and(|t| t.elapsed() > EYES_IDLE) };
+                    if free.is_ok() && stale {
+                        drop_eyes(&handle);
+                    }
+                }
                 if let Ok(mut e) = idle.try_lock() {
                     if e.used.is_some_and(|t| t.elapsed() > EARS_IDLE) {
                         *e = Ears::default();
@@ -431,7 +585,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, transcribe, export_pdf, sync_now, sync_test
+            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, transcribe, export_pdf, sync_now, sync_test
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");

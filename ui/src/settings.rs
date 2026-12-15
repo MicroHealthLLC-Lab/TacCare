@@ -152,6 +152,15 @@ fn About() -> impl IntoView {
     let load = move || spawn_local(async move { if let Ok(v) = call::<Models>("models", json!({})).await { let _ = m.try_set(v); } });
     load();
     let busy = RwSignal::new(false);
+    spawn_local(async move {
+        // Keeps the download percentage current until this screen is closed.
+        while let Some(b) = busy.try_get_untracked() {
+            if b {
+                load();
+            }
+            sleep(1500).await;
+        }
+    });
     view! {
         <p class="lead">"TacCare is in development. Its clinical content has not been reviewed by a clinician. Do not use it on real patients."</p>
         <dl class="read">

@@ -210,6 +210,7 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onPause() {
     if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
+    dropVision()
   }
 
   @Command
@@ -223,9 +224,9 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
   fun onLowMemory(invoke: Invoke) {
     val ch = invoke.parseArgs(HandlerArgs::class.java).handler
     activity.applicationContext.registerComponentCallbacks(object : ComponentCallbacks2 {
-      override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) ch.send(JSObject()) }
+      override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) { dropVision(); ch.send(JSObject()) } }
       override fun onConfigurationChanged(c: Configuration) {}
-      @Deprecated("Deprecated in Java") override fun onLowMemory() { ch.send(JSObject()) }
+      @Deprecated("Deprecated in Java") override fun onLowMemory() { dropVision(); ch.send(JSObject()) }
     })
     invoke.resolve()
   }
@@ -308,5 +309,7 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun visionUnload(invoke: Invoke) = visionWork.execute { vision.unload(); invoke.resolve() }
+  fun visionUnload(invoke: Invoke) { vision.stop(); visionWork.execute { vision.unload(); invoke.resolve() } }
+
+  private fun dropVision() { vision.stop(); visionWork.execute { vision.unload() } }
 }

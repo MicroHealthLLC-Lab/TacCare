@@ -135,3 +135,35 @@ fn a_server_without_transactions_gets_the_same_record() {
     cl.types.remove("Procedure");
     assert!(cl.send(&bundle).unwrap().iter().any(|k| k.contains("treatments")));
 }
+
+#[test]
+fn a_download_resumes_and_a_changed_file_is_refused() {
+    use std::io::{Read, Write};
+    let data: Vec<u8> = (0..900_000u32).map(|i| (i % 251) as u8).collect();
+    let sum: String = { use sha2::Digest; sha2::Sha256::digest(&data).iter().map(|x| format!("{x:02x}")).collect() };
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/m", l.local_addr().unwrap());
+    let d2 = data.clone();
+    std::thread::spawn(move || for (n, s) in l.incoming().enumerate() {
+        let mut s = s.unwrap();
+        let mut b = [0; 2048];
+        let k = s.read(&mut b).unwrap();
+        let q = String::from_utf8_lossy(&b[..k]).to_lowercase();
+        let from: usize = q.split("bytes=").nth(1).unwrap().split('-').next().unwrap().parse().unwrap();
+        let body = &d2[from..];
+        let _ = write!(s, "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        // The first connection drops halfway.
+        let _ = s.write_all(if n == 0 { &body[..400_000] } else { body });
+    });
+    let d = tempfile::tempdir().unwrap();
+    let to = d.path().join("m.litertlm");
+    assert!(fetch::fetch(&url, &to, data.len() as u64, &sum, &|_| true).is_err());
+    assert!(!to.exists());
+    let first = std::cell::Cell::new(u64::MAX);
+    fetch::fetch(&url, &to, data.len() as u64, &sum, &|n| { first.set(first.get().min(n)); true }).unwrap();
+    assert!(first.get() > 0, "started over instead of resuming");
+    assert_eq!(std::fs::read(&to).unwrap(), data);
+    std::fs::remove_file(&to).unwrap();
+    assert!(matches!(fetch::fetch(&url, &to, data.len() as u64, &"0".repeat(64), &|_| true), Err(Fail::Refused(_))));
+    assert!(!to.exists());
+}
