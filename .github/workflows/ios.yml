@@ -1,0 +1,40 @@
+name: iPhone
+on:
+  push:
+    paths-ignore: ["docs/**", "*.md"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-ios-sim aarch64-apple-ios wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            src-tauri
+            ui
+      - run: |
+          mkdir -p "$HOME/bin" && echo "$HOME/bin" >> "$GITHUB_PATH"
+          curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-aarch64-apple-darwin.tar.gz | tar xz -C "$HOME/bin"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cargo install tauri-cli --version 2.13.0 --locked
+      - run: scripts/get-models.sh
+      - run: cargo tauri ios init --ci
+        working-directory: src-tauri
+      - run: cargo tauri ios build --debug --target aarch64-sim
+        working-directory: src-tauri
+        env:
+          GGML_NATIVE: "OFF"
+      - run: scripts/ios-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios
+          path: out
+          if-no-files-found: ignore

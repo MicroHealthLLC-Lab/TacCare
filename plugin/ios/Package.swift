@@ -1,4 +1,4 @@
-// swift-tools-version:5.3
+// swift-tools-version:5.5
 // iOS half of the TacCare phone plugin.
 
 import PackageDescription
@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "tauri-plugin-taccare",
   platforms: [
-    .macOS(.v10_13),
+    .macOS(.v10_15),
     .iOS(.v15),
   ],
   products: [

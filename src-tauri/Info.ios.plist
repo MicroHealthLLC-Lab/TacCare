@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key><string>Photograph injuries and scan ID cards, dog tags and handoff codes. Pictures stay encrypted in TacCare.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Dictate care onto the card. Sound is turned into text on this phone and is never saved.</string>
+  <key>NSFaceIDUsageDescription</key><string>Unlock TacCare.</string>
+  <key>ITSAppUsesNonExemptEncryption</key><true/>
+  <key>UIRequiresFullScreen</key><false/>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+</dict>
+</plist>
