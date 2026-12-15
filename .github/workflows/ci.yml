@@ -22,3 +22,15 @@ jobs:
         working-directory: ui
       - run: mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install playwright && npx playwright install --with-deps --only-shell chromium
       - run: PW_HOME="$RUNNER_TEMP/pw" node tests/ui/flow.mjs
+  sync:
+    runs-on: ubuntu-latest
+    services:
+      hapi:
+        image: hapiproject/hapi:latest
+        ports: ["8474:8080"]
+        env:
+          hapi.fhir.fhir_version: R4
+    steps:
+      - uses: actions/checkout@v4
+      - run: for i in $(seq 90); do curl -sf http://localhost:8474/fhir/metadata -o /dev/null && exit 0; sleep 2; done; exit 1
+      - run: FHIR_URL=http://localhost:8474/fhir cargo test -p taccare-sync --locked

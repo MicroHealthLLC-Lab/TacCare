@@ -39,5 +39,14 @@ try {
   [seen, ms] = await call("recognize", { jpeg: file("codes.jpg").toString("base64"), codes: true }); assert.deepEqual([...seen.barcodes].sort(), ["TACCARE-TEST-0417", "TC1:test"]); step(`both barcodes read in ${ms} ms`);
   [seen, ms] = await call("read_pdf", { pdf: file("roster.pdf").toString("base64") }); text = seen.lines.map(l => l.text).join(" "); for (const n of ["TEST-ADAMS", "TEST-BAKER", "TEST-CRUZ"]) assert(text.includes(n), text); step(`PDF roster read in ${ms} ms`);
   const [recs] = await call("casualties"); await call("export_pdf", { casualty: recs[0].id, offset: 0 }); await wait(2000); assert.match(adb("shell", "dumpsys", "activity", "activities"), /ChooserActivity/); adb("shell", "input", "keyevent", "BACK"); step("PDF export opens the share sheet");
+  if (process.env.FHIR_PORT) { // a FHIR server on this computer, reached through adb
+    const port = process.env.FHIR_PORT; adb("reverse", `tcp:${port}`, `tcp:${port}`);
+    await call("secret_put", { k: "server", v: { url: `http://localhost:${port}/fhir`, auth: "none", adapter: "fhir", download: true } });
+    [seen] = await call("sync_test"); assert(seen.ok, seen.message); [seen, ms] = await call("sync_now"); assert(seen.ok && seen.sent >= 2 && !seen.kept_back.length, JSON.stringify(seen)); step(`synced ${seen.sent} entries in ${ms} ms: ${seen.message}`);
+    const [u] = await call("usage"); assert.equal(u.unsynced_entries, 0);
+  }
+  const inode = () => adb("shell", `run-as ${APP} stat -c %i vault/records.db`).trim(); const before = inode(); const [, wiped] = await call("wipe");
+  assert.equal((await call("boot"))[0].state, "setup"); assert.equal((await call("stubs").catch(() => [[]]))[0].length, 0); assert.equal(adb("shell", `run-as ${APP} ls vault/photos`).trim(), ""); assert(!adb("shell", `run-as ${APP} ls vault`).includes("vault.json"), "the old keys are still there");
+  assert.equal(adb("shell", `run-as ${APP} grep -rlaE 'TEST, MEDIC|TEST-ADAMS|9999900001' . 2>/dev/null || true`).trim(), "", "readable details left behind"); step(`emergency wipe in ${wiped} ms: keys, records and photos gone${inode() === before ? "" : ", new database file"}`);
   assert.deepEqual(p.errors, []); console.log("PASS");
 } catch (e) { await shot(p, "fail"); console.log("FAIL", e.message.slice(0, 900), p.errors); process.exitCode = 1; } finally { await dev.close().catch(() => {}); process.exit(); }

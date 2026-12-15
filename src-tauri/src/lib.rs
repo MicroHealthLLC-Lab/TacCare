@@ -1,6 +1,7 @@
 //! The app shell: owns the encrypted store and answers the screens.
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use taccare_core::api::*;
@@ -16,6 +17,9 @@ pub struct App {
     pub store: Arc<Mutex<Store>>,
     pub device: String,
     speech: Arc<Mutex<Ears>>,
+    /// Radio silence, readable without the store so that it can stop a sync in progress.
+    quiet: Arc<AtomicBool>,
+    syncing: Arc<AtomicBool>,
 }
 
 /// The speech model, in memory only around the time it is used.
@@ -233,8 +237,13 @@ async fn secret_put(app: AppHandle, k: String, v: Value) -> Res<()> {
 
 #[tauri::command]
 async fn prefs_put(app: AppHandle, prefs: Prefs) -> Res<()> {
+    // Before waiting for the store: silence has to take effect at once.
+    if prefs.radio_silent {
+        app.state::<App>().quiet.store(true, Ordering::SeqCst);
+    }
     with(&app, move |s, app| {
         app.phone().secure_screen(prefs.block_screenshots);
+        app.state::<App>().quiet.store(prefs.radio_silent, Ordering::SeqCst);
         s.put_plain("prefs", &prefs).map_err(e)
     })
     .await
@@ -336,13 +345,53 @@ async fn export_pdf(app: AppHandle, casualty: String, offset: Option<i32>) -> Re
     .await
 }
 
-#[tauri::command]
-async fn sync_now() -> Res<SyncReport> {
-    Ok(SyncReport { message: "No server is set up.".into(), ..Default::default() })
+async fn sync(app: AppHandle, test: bool) -> Res<SyncReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = app.state::<App>();
+        let no = |m: &str| Ok(SyncReport { message: m.into(), ..Default::default() });
+        if st.quiet.load(Ordering::SeqCst) {
+            return no("Radio silence is on. Nothing was sent.");
+        }
+        let (server, p) = {
+            let s = st.store.lock().unwrap_or_else(|p| p.into_inner());
+            (s.get::<Server>("server").map_err(e)?.unwrap_or_default(), prefs(&s))
+        };
+        if server.url.trim().is_empty() {
+            return no("No server is set up.");
+        }
+        let info = app.phone().info();
+        if !info.online {
+            return no("No network. Everything is saved on this phone.");
+        }
+        if p.wifi_only && !info.wifi {
+            return no("Waiting for Wi-Fi.");
+        }
+        if test {
+            return Ok(taccare_sync::test(&server));
+        }
+        if st.syncing.swap(true, Ordering::SeqCst) {
+            return no("Already syncing.");
+        }
+        let job = taccare_sync::Job { store: &st.store, device: st.device.clone(), now: &now, go: &|| !st.quiet.load(Ordering::SeqCst) };
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| taccare_sync::run(&job, &server)));
+        st.syncing.store(false, Ordering::SeqCst);
+        let r = r.map_err(|_| "Sync hit a problem. Everything is still on this phone.".to_string())?;
+        if r.ok {
+            let mut s = st.store.lock().unwrap_or_else(|p| p.into_inner());
+            s.offload(p.limit_mb as u64 * 1_000_000, false).map_err(e)?;
+        }
+        Ok(r)
+    })
+    .await
+    .map_err(|_| "Sync hit a problem. Everything is still on this phone.".to_string())?
 }
 #[tauri::command]
-async fn sync_test() -> Res<SyncReport> {
-    sync_now().await
+async fn sync_now(app: AppHandle) -> Res<SyncReport> {
+    sync(app, false).await
+}
+#[tauri::command]
+async fn sync_test(app: AppHandle) -> Res<SyncReport> {
+    sync(app, true).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -362,7 +411,8 @@ pub fn run() {
                 d
             });
             let speech = Arc::new(Mutex::new(Ears::default()));
-            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone() });
+            let quiet = Arc::new(AtomicBool::new(prefs(&store).radio_silent));
+            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default() });
             // try_lock: never take the model away from a transcription in progress.
             let idle = speech.clone();
             std::thread::spawn(move || loop {

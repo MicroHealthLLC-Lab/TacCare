@@ -454,14 +454,20 @@ pub fn escape(s: &str) -> String {
 }
 
 /// Each device keeps its own log document, so two devices can never overwrite each other.
-fn log_id(casualty: &str, device: &str) -> String {
+pub fn log_id(casualty: &str, device: &str) -> String {
     format!("{casualty}.log.{device}")
+}
+
+/// What may leave the phone: everything except photo guesses nobody has accepted.
+pub fn shareable(events: &[Event]) -> Vec<&Event> {
+    let ok = confirmed_later(events);
+    events.iter().filter(|e| e.confirmed || e.method != Method::Photo || ok.contains(e.id.as_str())).collect()
 }
 
 /// The exact entry list, so another TacCare device can continue the same casualty with
 /// nothing lost. Other systems can ignore it.
 fn log_document(events: &[Event], card: &Card, ctx: &Ctx) -> Value {
-    let data = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(events).unwrap_or_default());
+    let data = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&shareable(events)).unwrap_or_default());
     json!({
         "resourceType": "DocumentReference", "status": "current",
         "type": {"coding": [{"system": SYS, "code": LOG_TYPE}], "text": "TacCare entry log"},

@@ -69,7 +69,7 @@ fn Sync() -> impl IntoView {
         }}
         <h3>"Record system"</h3>
         <div class="grid2">{[("fhir", "Any FHIR R4 system"), ("simplr", "SimplR EHR")].map(|(k, t)| mark(t, move || if s.with(|s| s.adapter == k) { "on" } else { "" }, move || { s.update(|s| s.adapter = k.into()); save() }))}</div>
-        {move || (s.with(|s| s.adapter == "simplr")).then(|| view! { {text("Device key", false, |s| s.device_key.clone(), |s, v| s.device_key = v)}{text("Device secret", true, |s| s.device_secret.clone(), |s, v| s.device_secret = v)} })}
+        {move || (s.with(|s| s.adapter == "simplr")).then(|| view! { <p class="hint">"SimplR EHR cannot link TacCare entries to a patient yet, so nothing is sent to it. Entries stay on this phone."</p> })}
         {mark("Also download my casualties", move || if s.with(|s| s.download) { "on" } else { "" }, move || { s.update(|s| s.download = !s.download); save() })}
         {toggle(a, "Wi-Fi only", |p| p.wifi_only, |p, v| p.wifi_only = v)}
         <button class="wide plain" on:click=move |_| { test.set("Asking the server".into()); spawn_local(async move { test.set(match call::<SyncReport>("sync_test", json!({})).await { Ok(r) => r.message, Err(e) => e }) }) }>"Test connection"</button>

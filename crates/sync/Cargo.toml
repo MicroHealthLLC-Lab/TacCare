@@ -1,0 +1,19 @@
+[package]
+name = "taccare-sync"
+description = "Sends records to a FHIR R4 server and brings other devices' entries back."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+taccare-core = { path = "../core" }
+taccare-store = { path = "../store" }
+ureq = { version = "3", default-features = false, features = ["rustls", "json", "gzip"] }
+serde_json = "1"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }

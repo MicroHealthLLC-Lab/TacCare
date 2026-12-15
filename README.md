@@ -9,6 +9,7 @@ Offline-first casualty documentation for Tactical Combat Casualty Care, on iPhon
 | `crates/core` | Record model, card, timers, roster parser, dictation parser, ID reader, MIST and QR handoff, FHIR mapping. No I/O; runs on the phone, in WebAssembly and in tests. |
 | `crates/store` | Encrypted storage: PIN and hardware-bound keys, locked capture, offload, emergency wipe. |
 | `crates/speech` | On-device dictation with OpenAI whisper-tiny. |
+| `crates/sync` | FHIR R4 sync, up and down. Tested against HAPI FHIR and Blaze. SimplR needs a change first: see `docs/SIMPLR.md`. |
 | `ui` | The screens (Leptos, compiled to WebAssembly). |
 | `plugin` | What only the phone can do: hardware keys, biometrics, text and barcode recognition, sharing. Kotlin and Swift. |
 | `src-tauri` | The app: joins the screens, the store and the phone. |
