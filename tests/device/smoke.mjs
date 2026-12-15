@@ -46,6 +46,21 @@ try {
     await call("secret_put", { k: "server", v: { url: `http://localhost:${port}/fhir`, auth: "none", adapter: "fhir", download: true } });
     [seen] = await call("sync_test"); assert(seen.ok, seen.message); [seen, ms] = await call("sync_now"); assert(seen.ok && seen.sent >= 2 && !seen.kept_back.length, JSON.stringify(seen)); step(`synced ${seen.sent} entries in ${ms} ms: ${seen.message}`);
     const [u] = await call("usage"); assert.equal(u.unsynced_entries, 0);
+    // Close, sync, remove to save space, then bring back through the screens.
+    const old = (await call("casualties"))[0][0], id = old.id, e0 = old.events[0], uid = () => crypto.randomUUID(), pic = uid(), jpeg = file("dogtag.jpg").toString("base64");
+    const mine = b => ({ ...e0, id: uid(), at: Date.now(), recorded: Date.now(), confirmed: true, body: b });
+    await call("photo_add", { casualty: id, id: pic, jpeg, thumb: jpeg.slice(0, 400) });
+    await call("append", { events: [mine({ t: "Photo", photo: pic, caption: null }), mine({ t: "Closed" })] });
+    [seen] = await call("sync_now"); assert(seen.ok && seen.photos === 1, JSON.stringify(seen));
+    const n0 = (await call("casualties"))[0].find(r => r.id === id).events.length; const [freed] = await call("offload_now"); assert(freed > 10000, `freed ${freed}`);
+    assert(!(await call("casualties"))[0].some(r => r.id === id)); assert.equal((await call("stubs"))[0].length, 1);
+    await p.getByRole("button", { name: "Menu" }).click(); await p.getByRole("button", { name: /^Settings/ }).click(); await p.getByRole("button", { name: "Storage", exact: true }).click();
+    await shot(p, "d8-removed"); await p.getByRole("button", { name: /^Bring back C/ }).click(); await p.getByText(/is back on this phone/).waitFor(); await shot(p, "d9-back");
+    const back = (await call("casualties"))[0].find(r => r.id === id); assert.equal(back.events.length, n0); assert.equal((await call("photo_get", { id: pic, thumb: false }))[0], jpeg, "photo changed on the way"); step(`removed to free ${Math.round(freed / 1024)} KB and brought back whole, photo included`);
+    // Someone another system registered.
+    const num = String(Date.now()).slice(-10), post = (k, v) => fetch(`http://localhost:${port}/fhir/${k}`, { method: "POST", headers: { "content-type": "application/fhir+json" }, body: JSON.stringify(v) }).then(r => r.json());
+    const pt = await post("Patient", { resourceType: "Patient", identifier: [{ system: "urn:oid:2.16.840.1.113883.3.42.10001.100001.12", value: num }], name: [{ family: "Test-Server", given: ["Riley"] }], gender: "male" }); await post("AllergyIntolerance", { resourceType: "AllergyIntolerance", patient: { reference: `Patient/${pt.id}` }, code: { text: "Penicillin" } });
+    const [who, t2] = await call("people_search", { q: num }); assert.equal(who.length, 1, JSON.stringify(who)); assert.equal(who[0].last, "TEST-SERVER"); assert.equal(who[0].allergies, "Penicillin"); step(`person found on the server in ${t2} ms`);
   }
   const inode = () => adb("shell", `${AS} stat -c %i vault/records.db`).trim(); const before = inode(); const [, wiped] = await call("wipe");
   assert.equal((await call("boot"))[0].state, "setup"); assert.equal((await call("stubs").catch(() => [[]]))[0].length, 0); assert.equal(adb("shell", `${AS} ls vault/photos`).trim(), ""); assert(!adb("shell", `${AS} ls vault`).includes("vault.json"), "the old keys are still there");

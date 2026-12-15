@@ -92,6 +92,8 @@ pub struct Server {
     pub device_key: String,
     pub device_secret: String,
     pub download: bool,
+    /// A certificate authority to trust for this server, as PEM text. Then only that one is trusted.
+    pub ca: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -2755,6 +2755,7 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -3311,6 +3312,7 @@ name = "taccare-sync"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "rustls",
  "serde_json",
  "sha2 0.10.9",
  "taccare-core",

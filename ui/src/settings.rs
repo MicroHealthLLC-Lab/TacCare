@@ -33,6 +33,15 @@ fn toggle(a: App, t: &'static str, get: fn(&Prefs) -> bool, put: fn(&mut Prefs, 
     mark(t, move || if a.prefs.with(get) { "on" } else { "" }, move || { let v = !a.prefs.with_untracked(get); a.set_prefs(|p| put(p, v)) })
 }
 
+/// Certificate files come as text (PEM) or as bytes (DER). Both end up as text.
+fn pem(b: &[u8]) -> Option<String> {
+    use base64::Engine;
+    if let Ok(t) = std::str::from_utf8(b) {
+        return t.contains("-----BEGIN CERTIFICATE-----").then(|| t.to_string());
+    }
+    b.starts_with(&[0x30, 0x82]).then(|| format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", base64::engine::general_purpose::STANDARD.encode(b).as_bytes().chunks(64).map(|c| std::str::from_utf8(c).unwrap_or("")).collect::<Vec<_>>().join("\n")))
+}
+
 #[component]
 fn Sync() -> impl IntoView {
     let a = app();
@@ -67,6 +76,18 @@ fn Sync() -> impl IntoView {
             "client" => view! { {text("Token address (blank: ask the server)", false, |s| s.token_url.clone(), |s, v| s.token_url = v)}{text("Client ID", false, |s| s.client_id.clone(), |s, v| s.client_id = v)}{text("Client secret", true, |s| s.client_secret.clone(), |s, v| s.client_secret = v)} }.into_any(),
             _ => ().into_any(),
         }}
+        <h3>"Certificate authority"</h3>
+        <p class="hint">{move || if s.with(|s| s.ca.is_empty()) { "Only for a network with its own authority, such as a military one. Then only that authority is trusted for this server." } else { "Your own authority is loaded. Only servers it vouches for are trusted." }}</p>
+        {move || if s.with(|s| s.ca.is_empty()) {
+            view! { <label class="file">"Choose the certificate file"<small>".pem, .crt or .cer"</small><input type="file" accept=".pem,.crt,.cer,.der" on:change=move |e| {
+                let i: web_sys::HtmlInputElement = event_target(&e);
+                let Some(f) = i.files().and_then(|f| f.get(0)) else { return };
+                spawn_local(async move {
+                    let Ok(b) = wasm_bindgen_futures::JsFuture::from(f.array_buffer()).await else { return };
+                    match pem(&js_sys::Uint8Array::new(&b).to_vec()) { Some(p) => { s.update(|s| s.ca = p); save(); test.set("Certificate loaded. Test the connection.".into()) } None => test.set("That file is not a certificate.".into()) }
+                });
+            }/></label> }.into_any()
+        } else { view! { <button class="wide plain" on:click=move |_| { s.update(|s| s.ca.clear()); save() }>"Remove my certificate authority"</button> }.into_any() }}
         <h3>"Record system"</h3>
         <div class="grid2">{[("fhir", "Any FHIR R4 system"), ("simplr", "SimplR EHR")].map(|(k, t)| mark(t, move || if s.with(|s| s.adapter == k) { "on" } else { "" }, move || { s.update(|s| s.adapter = k.into()); save() }))}</div>
         {move || (s.with(|s| s.adapter == "simplr")).then(|| view! { <p class="hint">"SimplR EHR cannot link TacCare entries to a patient yet, so nothing is sent to it. Entries stay on this phone."</p> })}
@@ -82,7 +103,12 @@ fn Storage() -> impl IntoView {
     let a = app();
     let usage = RwSignal::new(Value::Null);
     let note = RwSignal::new(String::new());
-    let load = move || spawn_local(async move { if let Ok(v) = call::<Value>("usage", json!({})).await { let _ = usage.try_set(v); } });
+    let gone = RwSignal::new(Vec::<Value>::new());
+    let busy = RwSignal::new(false);
+    let load = move || spawn_local(async move {
+        if let Ok(v) = call::<Value>("usage", json!({})).await { let _ = usage.try_set(v); }
+        if let Ok(v) = call::<Vec<Value>>("stubs", json!({})).await { let _ = gone.try_set(v); }
+    });
     load();
     let n = move |k: &str| usage.with(|u| u[k].as_u64().unwrap_or(0));
     view! {
@@ -94,6 +120,15 @@ fn Storage() -> impl IntoView {
         <div class="grid3">{[(0, "Never"), (7, "7 days"), (30, "30 days")].map(|(v, t)| mark(t, move || if a.prefs.with(|p| p.remove_after_days == v) { "on" } else { "" }, move || a.set_prefs(|p| p.remove_after_days = v)))}</div>
         <button class="wide" on:click=move |_| spawn_local(async move { note.set(match call::<u64>("offload_now", json!({})).await { Ok(0) => "Nothing can be removed yet. Cards must be closed and synced first.".into(), Ok(b) => format!("Removed {}.", mb(b)), Err(e) => e }); load(); a.reload().await })>"Remove synced cards now"</button>
         <p class="hint" role="status">{move || note.get()}</p>
+        {move || gone.with(|g| !g.is_empty()).then(|| view! { <h3>"On the server only"</h3> })}
+        <div class="list">{move || gone.get().into_iter().map(|g| {
+            let (id, n, day) = (g["id"].as_str().unwrap_or("").to_string(), g["number"].as_u64().unwrap_or(0), taccare_core::timers::form_date(g["created"].as_i64().unwrap_or(0), a.offset()));
+            view! { <button disabled=move || busy.get() on:click=move |_| { let id = id.clone(); busy.set(true); note.set(format!("Bringing C{n} back")); spawn_local(async move {
+                let r = call::<usize>("restore", json!({"id": id})).await;
+                let _ = note.try_set(match r { Ok(0) => format!("C{n} is back on this phone."), Ok(m) => format!("C{n} is back, but {m} of its photos are not on the server."), Err(e) => e });
+                let _ = busy.try_set(false); load(); a.reload().await;
+            }) }>{format!("Bring back C{n}")}<small>{format!("From {day}")}</small></button> }
+        }).collect_view()}</div>
     }
 }
 

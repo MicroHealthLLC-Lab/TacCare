@@ -209,3 +209,27 @@ fn saving_is_fast() {
     println!("save: {each} us each");
     assert!(each < 100_000);
 }
+
+#[test]
+fn old_synced_cards_are_removed_by_age() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = open(d.path());
+    s.setup("123456", None).unwrap();
+    let mut ids = Vec::new();
+    // Synced long ago; synced lately; synced long ago but still open; closed but never synced.
+    for (i, (closed, synced)) in [(true, Some(100)), (true, Some(900)), (false, Some(100)), (true, None)].into_iter().enumerate() {
+        let c = s.new_casualty(i as i64, &me(), "d").unwrap();
+        if closed {
+            s.append(&[ev(&c, Body::Closed)], false).unwrap();
+        }
+        if let Some(t) = synced {
+            let (a, _) = s.unsent(&c).unwrap();
+            s.mark_sent(&a).unwrap();
+            s.mark_verified(&c, a.len(), t).unwrap();
+        }
+        ids.push(c);
+    }
+    assert_eq!(s.offload_older(500).unwrap(), 1);
+    assert_eq!(s.stubs().unwrap()[0].id, ids[0]);
+    assert_eq!(s.cards().unwrap().len(), 3);
+}

@@ -416,7 +416,8 @@ impl Store {
             let blob = crypto::seal(k, &e.id, &serde_json::to_vec(e).map_err(|_| Error::Damaged)?);
             let n = tx.execute("INSERT OR IGNORE INTO event(id, casualty, data, sent) VALUES(?1,?2,?3,?4)", params![e.id, e.casualty, blob, on_server as i32])?;
             if n == 1 {
-                if let Body::Void { target } | Body::Confirm { target } = &e.body {
+                // What came from the server was already marked there by whoever sent it.
+                if let (false, Body::Void { target } | Body::Confirm { target }) = (on_server, &e.body) {
                     tx.execute("UPDATE event SET sent=2 WHERE id=?1 AND sent=1", [target])?;
                 }
                 fresh.push(e.clone());
@@ -481,14 +482,15 @@ impl Store {
         let mut f = fs::File::create(&path)?;
         f.write_all(&sealed)?;
         f.sync_all()?;
-        self.db()?.execute("INSERT OR REPLACE INTO photo(id, casualty, created, bytes, thumb) VALUES(?1,?2,?3,?4,?5)", params![id, casualty, now, sealed.len() as i64, crypto::seal(&k, &format!("{id}.t"), thumb)])?;
+        self.db()?.execute("INSERT OR REPLACE INTO photo(id, casualty, created, bytes, thumb) VALUES(?1,?2,?3,?4,?5)", params![id, casualty, now, sealed.len() as i64, (!thumb.is_empty()).then(|| crypto::seal(&k, &format!("{id}.t"), thumb))])?;
         Ok(())
     }
 
     pub fn photo(&mut self, id: &str, thumb: bool) -> Res<Vec<u8>> {
         let (c, t): (String, Option<Vec<u8>>) = self.db()?.query_row("SELECT casualty, thumb FROM photo WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.ok_or(Error::Missing)?;
         let k = self.dek(&c)?;
-        let out = if thumb { crypto::open(&k, &format!("{id}.t"), &t.ok_or(Error::Missing)?)? } else { crypto::open(&k, id, &fs::read(self.photo_path(id)?).map_err(|_| Error::Missing)?)? };
+        // A photo brought back from a server has no small copy. The full one stands in.
+        let out = if let (true, Some(t)) = (thumb, t) { crypto::open(&k, &format!("{id}.t"), &t)? } else { crypto::open(&k, id, &fs::read(self.photo_path(id)?).map_err(|_| Error::Missing)?)? };
         Ok(out.to_vec())
     }
 
@@ -576,20 +578,7 @@ impl Store {
             return Ok(0);
         }
         let goal = if all { 0 } else { limit / 10 * 8 };
-        let ids: Vec<String> = self
-            .db()?
-            .prepare(
-                "SELECT c.id FROM casualty c WHERE c.offloaded=0 AND c.verified>0 AND c.verified=(SELECT COUNT(*) FROM event e WHERE e.casualty=c.id)
-                 AND NOT EXISTS(SELECT 1 FROM event e WHERE e.casualty=c.id AND e.sent<>1) AND NOT EXISTS(SELECT 1 FROM photo p WHERE p.casualty=c.id AND p.sent=0) ORDER BY c.created",
-            )?
-            .query_map([], |r| r.get(0))?
-            .collect::<Result<_, _>>()?;
-        let mut closed = Vec::new();
-        for id in ids {
-            if Card::build(&self.events(&id)?).closed {
-                closed.push(id);
-            }
-        }
+        let closed = self.proven(Ms::MAX)?;
         for pass in 0..3 {
             for id in &closed {
                 if self.usage()?.total <= goal {
@@ -600,18 +589,52 @@ impl Store {
                     1 => {
                         self.db()?.execute("UPDATE photo SET thumb=NULL WHERE casualty=?1", [id])?;
                     }
-                    _ => {
-                        let db = self.db()?;
-                        db.execute("UPDATE casualty SET dek=NULL, offloaded=1 WHERE id=?1", [id])?;
-                        db.execute("DELETE FROM event WHERE casualty=?1", [id])?;
-                        db.execute("DELETE FROM photo WHERE casualty=?1", [id])?;
-                        self.deks.remove(id);
-                        self.cache.remove(id);
-                    }
+                    _ => self.remove_body(id)?,
                 }
             }
         }
         Ok(before - self.usage()?.total)
+    }
+
+    /// Remove closed cards that the server was proven to hold before `cutoff`. Returns how many.
+    pub fn offload_older(&mut self, cutoff: Ms) -> Res<usize> {
+        self.vk()?;
+        let ids = self.proven(cutoff)?;
+        for id in &ids {
+            self.drop_photo_files(id)?;
+            self.remove_body(id)?;
+        }
+        Ok(ids.len())
+    }
+
+    /// Closed casualties with nothing unsent, read back whole from the server before `cutoff`.
+    /// Oldest first. Only these may be removed.
+    fn proven(&mut self, cutoff: Ms) -> Res<Vec<String>> {
+        let ids: Vec<String> = self
+            .db()?
+            .prepare(
+                "SELECT c.id FROM casualty c WHERE c.offloaded=0 AND c.verified>0 AND c.synced_at<?1 AND c.verified=(SELECT COUNT(*) FROM event e WHERE e.casualty=c.id)
+                 AND NOT EXISTS(SELECT 1 FROM event e WHERE e.casualty=c.id AND e.sent<>1) AND NOT EXISTS(SELECT 1 FROM photo p WHERE p.casualty=c.id AND p.sent=0) ORDER BY c.created",
+            )?
+            .query_map([cutoff], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let mut closed = Vec::new();
+        for id in ids {
+            if Card::build(&self.events(&id)?).closed {
+                closed.push(id);
+            }
+        }
+        Ok(closed)
+    }
+
+    fn remove_body(&mut self, id: &str) -> Res<()> {
+        let db = self.db()?;
+        db.execute("UPDATE casualty SET dek=NULL, offloaded=1 WHERE id=?1", [id])?;
+        db.execute("DELETE FROM event WHERE casualty=?1", [id])?;
+        db.execute("DELETE FROM photo WHERE casualty=?1", [id])?;
+        self.deks.remove(id);
+        self.cache.remove(id);
+        Ok(())
     }
 
     fn drop_photo_files(&self, casualty: &str) -> Res<()> {

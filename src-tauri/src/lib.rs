@@ -490,27 +490,69 @@ async fn export_pdf(app: AppHandle, casualty: String, offset: Option<i32>) -> Re
     .await
 }
 
+/// The server, if the phone may talk to it right now; otherwise why not.
+fn server(app: &AppHandle) -> Result<(Server, Prefs), String> {
+    let st = app.state::<App>();
+    if st.quiet.load(Ordering::SeqCst) {
+        return Err("Radio silence is on. Nothing was sent.".into());
+    }
+    let (server, p) = {
+        let s = st.store.lock().unwrap_or_else(|p| p.into_inner());
+        (s.get::<Server>("server").map_err(e)?.unwrap_or_default(), prefs(&s))
+    };
+    if server.url.trim().is_empty() {
+        return Err("No server is set up.".into());
+    }
+    let info = app.phone().info();
+    if !info.online {
+        return Err("No network. Everything is saved on this phone.".into());
+    }
+    if p.wifi_only && !info.wifi {
+        return Err("Waiting for Wi-Fi.".into());
+    }
+    Ok((server, p))
+}
+
+/// Bring a casualty back from the server. Returns how many photos did not come back.
+#[tauri::command]
+async fn restore(app: AppHandle, id: String) -> Res<usize> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (server, _) = server(&app)?;
+        let st = app.state::<App>();
+        if st.syncing.swap(true, Ordering::SeqCst) {
+            return Err("Syncing. Try again in a moment.".into());
+        }
+        let job = taccare_sync::Job { store: &st.store, device: st.device.clone(), now: &now, go: &|| !st.quiet.load(Ordering::SeqCst) };
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| taccare_sync::restore(&job, &server, &id)));
+        st.syncing.store(false, Ordering::SeqCst);
+        r.map_err(|_| "That did not work. Try again.".to_string())?.map_err(|e| e.words())
+    })
+    .await
+    .map_err(|_| "That did not work. Try again.".to_string())?
+}
+
+/// Find a person on the server, by name or DoD ID number.
+#[tauri::command]
+async fn people_search(app: AppHandle, q: String) -> Res<Vec<taccare_core::Identity>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (server, _) = server(&app)?;
+        taccare_sync::people(&server, &q).map_err(|e| match e {
+            taccare_sync::Fail::Offline => "No answer from the server.".into(),
+            e => e.words(),
+        })
+    })
+    .await
+    .map_err(|_| "That did not work. Try again.".to_string())?
+}
+
 async fn sync(app: AppHandle, test: bool) -> Res<SyncReport> {
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<App>();
         let no = |m: &str| Ok(SyncReport { message: m.into(), ..Default::default() });
-        if st.quiet.load(Ordering::SeqCst) {
-            return no("Radio silence is on. Nothing was sent.");
-        }
-        let (server, p) = {
-            let s = st.store.lock().unwrap_or_else(|p| p.into_inner());
-            (s.get::<Server>("server").map_err(e)?.unwrap_or_default(), prefs(&s))
+        let (server, p) = match server(&app) {
+            Ok(v) => v,
+            Err(m) => return no(&m),
         };
-        if server.url.trim().is_empty() {
-            return no("No server is set up.");
-        }
-        let info = app.phone().info();
-        if !info.online {
-            return no("No network. Everything is saved on this phone.");
-        }
-        if p.wifi_only && !info.wifi {
-            return no("Waiting for Wi-Fi.");
-        }
         if test {
             return Ok(taccare_sync::test(&server));
         }
@@ -523,6 +565,9 @@ async fn sync(app: AppHandle, test: bool) -> Res<SyncReport> {
         let r = r.map_err(|_| "Sync hit a problem. Everything is still on this phone.".to_string())?;
         if r.ok {
             let mut s = st.store.lock().unwrap_or_else(|p| p.into_inner());
+            if p.remove_after_days > 0 {
+                s.offload_older(now() - p.remove_after_days as i64 * 86_400_000).map_err(e)?;
+            }
             s.offload(p.limit_mb as u64 * 1_000_000, false).map_err(e)?;
         }
         Ok(r)
@@ -585,7 +630,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, transcribe, export_pdf, sync_now, sync_test
+            boot, setup, unlock, unlock_bio, set_bio, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, transcribe, export_pdf, sync_now, sync_test
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");

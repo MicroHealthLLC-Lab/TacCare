@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use taccare_core::api::{Server, SyncReport};
 use taccare_core::fhir::{self, Ctx, SYS};
-use taccare_core::{Body, Event, Ms};
+use taccare_core::{Body, Event, Identity, Ms};
 use taccare_store::Store;
 
 #[derive(Debug)]
@@ -61,12 +61,33 @@ fn safe_url(u: &str) -> Res<String> {
     }
 }
 
+/// A certificate problem is not a signal problem, and the user must be told which it is.
+fn unreachable(e: ureq::Error) -> Fail {
+    let tls = match &e {
+        ureq::Error::Rustls(_) | ureq::Error::Tls(_) => true,
+        ureq::Error::Io(i) => i.get_ref().is_some_and(|s| s.is::<rustls::Error>()),
+        _ => false,
+    };
+    if tls { Fail::Refused("The server's security certificate is not trusted. Nothing was sent. If your network has its own certificate authority, add it in Settings, Sync.".into()) } else { Fail::Offline }
+}
+
+/// The certificates in PEM text. A private key or anything else in the file is ignored.
+pub fn authorities(pem: &str) -> Res<Vec<ureq::tls::Certificate<'static>>> {
+    let v: Vec<_> = ureq::tls::parse_pem(pem.as_bytes()).filter_map(|i| match i { Ok(ureq::tls::PemItem::Certificate(c)) => Some(c), _ => None }).collect();
+    if v.is_empty() { Err(Fail::Refused("No certificate was found in that file. TacCare reads PEM files (.pem, .crt, .cer).".into())) } else { Ok(v) }
+}
+
 impl Client {
     pub fn connect(s: &Server) -> Res<Client> {
         if s.url.trim().is_empty() {
             return Err(Fail::Refused("No server is set up.".into()));
         }
+        let mut tls = ureq::tls::TlsConfig::builder();
+        if !s.ca.trim().is_empty() {
+            tls = tls.root_certs(ureq::tls::RootCerts::Specific(std::sync::Arc::new(authorities(&s.ca)?)));
+        }
         let http: ureq::Agent = ureq::Agent::config_builder()
+            .tls_config(tls.build())
             .http_status_as_error(false)
             .max_redirects(0) // a redirect could carry the record to another host
             .timeout_connect(Some(Duration::from_secs(10)))
@@ -107,13 +128,13 @@ impl Client {
             .http
             .post(&safe_url(&at)?)
             .send_form([("grant_type", "client_credentials"), ("client_id", s.client_id.trim()), ("client_secret", s.client_secret.trim())])
-            .map_err(|_| Fail::Offline)?;
+            .map_err(unreachable)?;
         let v: Value = r.body_mut().read_json().unwrap_or_default();
         v["access_token"].as_str().map(str::to_string).ok_or_else(|| Fail::Refused("The server did not accept this app's sign-in. Check the client ID and secret.".into()))
     }
 
     fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Res<(u16, Value)> {
-        let url = if path.is_empty() { self.base.clone() } else { format!("{}/{path}", self.base) };
+        let url = if path.is_empty() { self.base.clone() } else if path.starts_with(&self.base) { path.to_string() } else { format!("{}/{path}", self.base) };
         let mut b = ureq::http::Request::builder().method(method).uri(&url).header("Accept", "application/fhir+json").header("Prefer", "return=minimal")
             // Servers may answer a repeated search from memory. Proof that something arrived
             // has to be fresh.
@@ -126,10 +147,7 @@ impl Client {
             Some(v) => self.http.run(b.header("Content-Type", "application/fhir+json").body(v.to_string()).map_err(bad)?),
             None => self.http.run(b.body(()).map_err(bad)?),
         };
-        let mut r = sent.map_err(|e| match e {
-            ureq::Error::Rustls(_) | ureq::Error::Tls(_) => Fail::Refused("The server's security certificate is not trusted. Nothing was sent.".into()),
-            _ => Fail::Offline,
-        })?;
+        let mut r = sent.map_err(unreachable)?;
         let code = r.status().as_u16();
         let location = r.headers().get("location").and_then(|l| l.to_str().ok()).map(str::to_string);
         let text = r.body_mut().with_config().limit(64 << 20).read_to_string().map_err(|_| Fail::Offline)?;
@@ -147,6 +165,22 @@ impl Client {
             return Err(refused(code, &v, "The server would not search."));
         }
         Ok(v["entry"][0]["resource"]["id"].as_str().map(|i| format!("{kind}/{i}")))
+    }
+
+    /// A search sent as a form, so that names and numbers stay out of web addresses and the
+    /// logs that record them.
+    fn search(&self, kind: &str, form: &[(&str, String)]) -> Res<Vec<Value>> {
+        let mut b = self.http.post(&format!("{}/{kind}/_search", self.base)).header("Accept", "application/fhir+json").header("Cache-Control", "no-cache");
+        if let Some(t) = &self.bearer {
+            b = b.header("Authorization", format!("Bearer {t}"));
+        }
+        let mut r = b.send_form(form.iter().map(|(k, v)| (*k, v.as_str()))).map_err(unreachable)?;
+        let code = r.status().as_u16();
+        let v: Value = r.body_mut().with_config().limit(16 << 20).read_json().unwrap_or_default();
+        if code >= 400 {
+            return Err(refused(code, &v, "The server would not search."));
+        }
+        Ok(v["entry"].as_array().into_iter().flatten().map(|e| e["resource"].clone()).collect())
     }
 
     /// Returns what the server would not take, in plain words.
@@ -240,16 +274,25 @@ impl Client {
     }
 
     fn documents(&self, query: &str) -> Res<Vec<Value>> {
-        let (code, v) = self.call("GET", &format!("DocumentReference?{query}"), None)?;
-        if code >= 400 {
-            return Err(refused(code, &v, "The server would not search."));
-        }
         let mut out = Vec::new();
-        for e in v["entry"].as_array().into_iter().flatten() {
-            let mut d = e["resource"].clone();
-            if let Some(data) = self.attachment(&d)? {
-                d["content"][0]["attachment"]["data"] = json!(data);
-                out.push(d);
+        let mut page = format!("DocumentReference?{query}");
+        for _ in 0..100 {
+            let (code, v) = self.call("GET", &page, None)?;
+            if code >= 400 {
+                return Err(refused(code, &v, "The server would not search."));
+            }
+            for e in v["entry"].as_array().into_iter().flatten() {
+                let mut d = e["resource"].clone();
+                if let Some(data) = self.attachment(&d)? {
+                    d["content"][0]["attachment"]["data"] = json!(data);
+                    out.push(d);
+                }
+            }
+            let next = v["link"].as_array().into_iter().flatten().find(|l| l["relation"] == "next").and_then(|l| l["url"].as_str()).unwrap_or("");
+            // Only ever on the server that was set up: the sign-in goes with each request.
+            match next.strip_prefix(self.base.as_str()) {
+                Some(r) if r.starts_with(['/', '?']) => page = next.to_string(),
+                _ => break,
             }
         }
         Ok(out)
@@ -449,6 +492,67 @@ fn download(job: &Job, c: &Client, r: &mut SyncReport) -> Res<Vec<String>> {
         }
     }
     Ok(changed)
+}
+
+/// Bring back a casualty that was removed from this phone to save space, photos included.
+/// Returns how many photos could not be brought back.
+pub fn restore(job: &Job, s: &Server, id: &str) -> Res<usize> {
+    job.check()?;
+    let c = Client::connect(s)?;
+    let mut seen = HashSet::new();
+    let events: Vec<Event> = logs(&c, id)?.into_iter().filter(|e| seen.insert(e.id.clone())).collect();
+    if events.is_empty() {
+        return Err(Fail::Refused("The server no longer has this casualty.".into()));
+    }
+    job.store(|s| s.merge(&events, true))?;
+    let mut missing: HashSet<&str> = events.iter().filter_map(|e| match &e.body { Body::Photo { photo, .. } => Some(photo.as_str()), _ => None }).collect();
+    if let Some(pat) = c.find("Patient", &fhir::patient_id(id))? {
+        job.check()?;
+        for d in c.documents(&format!("patient={}&type={}&_count=50", enc(&pat), enc("http://loinc.org|72170-4")))? {
+            if let Some((photo, at, jpeg)) = fhir::read_photo(id, &d) {
+                job.store(|s| {
+                    s.add_photo(id, &photo, at, &jpeg, &[])?;
+                    s.mark_photo_sent(&photo)
+                })?;
+                missing.remove(photo.as_str());
+            }
+        }
+    }
+    verify(job, &c, id)?;
+    Ok(missing.len())
+}
+
+/// People the server knows, by DoD ID number or by name. For filling in who someone is, so
+/// only identity, allergies and blood type are read.
+pub fn people(s: &Server, query: &str) -> Res<Vec<Identity>> {
+    let q = query.trim();
+    if q.len() < 2 {
+        return Ok(vec![]);
+    }
+    let c = Client::connect(s)?;
+    let digits = q.chars().all(|c| c.is_ascii_digit());
+    let mut form = vec![("_count", "10".to_string())];
+    if digits {
+        form.push(("identifier", format!("{}|{q}", fhir::DOD_ID)));
+    } else {
+        // "last, first" or "last first"
+        let mut w = q.split([',', ' ']).filter(|w| !w.is_empty());
+        form.push(("family", w.next().unwrap_or("").to_string()));
+        if let Some(g) = w.next() {
+            form.push(("given", g.to_string()));
+        }
+    }
+    let found = c.search("Patient", &form)?;
+    let mut out = Vec::new();
+    for p in found.into_iter().filter(|p| p["resourceType"] == "Patient").take(10) {
+        let who = format!("Patient/{}", p["id"].as_str().unwrap_or(""));
+        let mut all = vec![p];
+        // Without this answer the allergy box must stay empty, so a failure is not "none".
+        all.extend(c.search("AllergyIntolerance", &[("patient", who.clone())]).unwrap_or_default());
+        all.extend(c.search("Observation", &[("patient", who), ("code", "http://loinc.org|882-1".into())]).unwrap_or_default());
+        out.extend(fhir::import(&all).into_iter().find_map(|(_, b)| match b { Body::Identity { id } => Some(id), _ => None }));
+    }
+    Ok(out)
 }
 
 pub mod fetch;

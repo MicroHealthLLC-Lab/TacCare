@@ -111,7 +111,68 @@ fn the_whole_trip() {
     pa.lock().unwrap().append(&[ev(&c, &da, Body::Closed)], false).unwrap();
     assert_eq!(pa.lock().unwrap().offload(0, true).unwrap(), 0, "not proven yet");
     assert!(go_on(&pa, &da, &s).ok);
+    let (before, photo) = { let mut st = pa.lock().unwrap(); (st.events(&c).unwrap(), st.usage().unwrap().photos) };
     assert!(pa.lock().unwrap().offload(0, true).unwrap() > 300_000);
+
+    // It comes back whole, photo included, and can be removed again.
+    assert!(photo > 300_000 && pa.lock().unwrap().cards().unwrap().is_empty());
+    let job = Job { store: &pa, device: da.clone(), now: &|| T + 9_000_000, go: &|| true };
+    assert_eq!(restore(&job, &s, &c).unwrap(), 0);
+    let mut st = pa.lock().unwrap();
+    let by_id = |v: Vec<Event>| v.into_iter().map(|e| (e.id.clone(), e)).collect::<HashMap<_, _>>();
+    let back = by_id(st.events(&c).unwrap());
+    assert!(fhir::shareable(&before).iter().all(|e| back.get(&e.id) == Some(*e)), "the record changed on the way");
+    assert!(st.usage().unwrap().photos > 300_000 && st.unsent_photos().unwrap().is_empty() && st.stubs().unwrap().is_empty());
+    assert!(st.offload(0, true).unwrap() > 300_000);
+}
+
+#[test]
+fn a_person_is_found_by_number_and_by_name() {
+    let Some(s) = url() else { return };
+    let c = Client::connect(&s).unwrap();
+    let n = T as u64 % 1000 + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64 % 10_000_000_000;
+    let last = format!("Test-Lookup{}", n % 1_000_000);
+    let p = json!({"resourceType": "Patient", "identifier": [{"system": fhir::DOD_ID, "value": n.to_string()}], "name": [{"family": last, "given": ["Morgan"]}], "gender": "female"});
+    assert!(c.call("POST", "Patient", Some(&p)).unwrap().0 < 300);
+    let (_, v) = c.call("GET", &format!("Patient?identifier={}", enc(&format!("{}|{n}", fhir::DOD_ID))), None).unwrap();
+    let a = json!({"resourceType": "AllergyIntolerance", "patient": {"reference": format!("Patient/{}", v["entry"][0]["resource"]["id"].as_str().unwrap())}, "code": {"text": "Penicillin"}});
+    assert!(c.call("POST", "AllergyIntolerance", Some(&a)).unwrap().0 < 300);
+    for q in [n.to_string(), format!("{last}, mor"), last.to_lowercase()] {
+        let f = people(&s, &q).unwrap();
+        assert!(f.len() == 1 && f[0].last.as_deref() == Some(last.to_uppercase().as_str()) && f[0].allergies.as_deref() == Some("Penicillin") && f[0].sex.as_deref() == Some("F"), "{q}: {f:?}");
+    }
+    assert!(people(&s, "nobody-has-this-name").unwrap().is_empty());
+}
+
+/// A server whose certificate comes from a private authority, as on military networks.
+#[test]
+fn a_private_authority_is_trusted_only_when_given() {
+    use std::io::{Read, Write};
+    let (ck, other) = (rcgen::KeyPair::generate().unwrap(), rcgen::KeyPair::generate().unwrap());
+    let ca = |k: &rcgen::KeyPair| { let mut p = rcgen::CertificateParams::new(vec![]).unwrap(); p.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained); (p.self_signed(k).unwrap().pem(), p) };
+    let ((ca_pem, cap), (wrong_pem, _)) = (ca(&ck), ca(&other));
+    let sk = rcgen::KeyPair::generate().unwrap();
+    let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().signed_by(&sk, &rcgen::Issuer::new(cap, &ck)).unwrap();
+    let cfg = std::sync::Arc::new(rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider())).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(vec![cert.der().clone()], rustls::pki_types::PrivateKeyDer::Pkcs8(sk.serialize_der().into())).unwrap());
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || for s in l.incoming() {
+        let mut t = rustls::StreamOwned::new(rustls::ServerConnection::new(cfg.clone()).unwrap(), s.unwrap());
+        let mut b = [0; 4096];
+        if t.read(&mut b).is_ok() {
+            let m = r#"{"resourceType":"CapabilityStatement","fhirVersion":"4.0.1","software":{"name":"Private"}}"#;
+            let _ = write!(t, "HTTP/1.1 200 OK\r\nContent-Type: application/fhir+json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{m}", m.len());
+            let _ = t.flush();
+        }
+    });
+    let ask = |ca: &str| test(&Server { url: format!("https://localhost:{port}/fhir"), ca: ca.into(), ..Default::default() });
+    for ca in ["", wrong_pem.as_str()] {
+        let r = ask(ca);
+        assert!(!r.ok && r.message.contains("not trusted"), "{}", r.message);
+    }
+    let r = ask(&ca_pem);
+    assert!(r.ok && r.message == "Connected to Private.", "{}", r.message);
+    assert!(ask("not a certificate").message.contains("No certificate"));
 }
 
 #[test]

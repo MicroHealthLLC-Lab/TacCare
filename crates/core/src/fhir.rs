@@ -16,7 +16,7 @@ pub const SYS: &str = "https://microhealthllc.com/taccare/id";
 pub const LOG_TYPE: &str = "taccare-event-log";
 const SCT: &str = "http://snomed.info/sct";
 const LOINC: &str = "http://loinc.org";
-const DOD_ID: &str = "urn:oid:2.16.840.1.113883.3.42.10001.100001.12";
+pub const DOD_ID: &str = "urn:oid:2.16.840.1.113883.3.42.10001.100001.12";
 
 #[derive(Clone, Debug, Default)]
 pub struct Ctx {
@@ -498,6 +498,13 @@ pub fn photo_document(casualty: &str, photo: &str, at: Ms, jpeg: &[u8], patient_
         d["meta"]["security"] = json!(ctx.security);
     }
     d
+}
+
+/// The photo in a document made by `photo_document`: its id, when, and the picture.
+pub fn read_photo(casualty: &str, d: &Value) -> Option<(String, Ms, Vec<u8>)> {
+    let id = d["identifier"][0]["value"].as_str()?.strip_prefix(casualty)?.strip_prefix(".photo.")?;
+    let jpeg = base64::engine::general_purpose::STANDARD.decode(d["content"][0]["attachment"]["data"].as_str()?).ok()?;
+    Some((id.to_string(), parse_time(&d["date"]).unwrap_or(0), jpeg))
 }
 
 /// Read a patient's record from any FHIR server into TacCare entries. Anything that has no

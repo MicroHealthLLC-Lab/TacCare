@@ -32,6 +32,9 @@ pub fn PersonRow(p: Person, #[prop(into)] go: Callback<Person>) -> impl IntoView
 pub fn Identify() -> impl IntoView {
     let a = app();
     let q = RwSignal::new(String::new());
+    let online = RwSignal::new(false);
+    spawn_local(async move { if let Ok(Some(s)) = call::<Option<taccare_core::api::Server>>("secret_get", json!({"k": "server"})).await { let _ = online.try_set(!s.url.is_empty()); } });
+    let (far, asking) = (RwSignal::new(None::<Result<Vec<Identity>, String>>), RwSignal::new(false));
     let people = StoredValue::new(a.rosters.with_untracked(|r| r.iter().flat_map(|r| r.people.clone()).collect::<Vec<_>>()));
     let set = move |f: fn(&mut Identity, String), v: String| {
         let v = v.trim().to_string();
@@ -49,7 +52,7 @@ pub fn Identify() -> impl IntoView {
     let pick = move |opts: &'static [&'static str], get: fn(&Identity) -> Option<String>, put: fn(&mut Identity, String)| opts.iter().map(|s| mark(*s, move || if a.card.with(|c| get(&c.identity).as_deref() == Some(*s)) { "on" } else { "" }, move || set(put, (*s).into()))).collect_view();
     view! {
         <div class="inline">
-            <label class="field grow"><span>"Find on roster"</span><input type="search" autocomplete="off" placeholder="First letters of the name, or ID" on:input=move |e| q.set(event_target_value(&e))/></label>
+            <label class="field grow"><span>"Find on roster"</span><input type="search" autocomplete="off" placeholder="First letters of the name, or ID" on:input=move |e| { q.set(event_target_value(&e)); far.set(None); }/></label>
             <button class="act scan" on:click=move |_| a.sheet.set(Some(Sheet::Scan))>{icon("scan")}"Scan"</button>
         </div>
         {move || {
@@ -63,6 +66,19 @@ pub fn Identify() -> impl IntoView {
                 view! { <div class="people">{hits.into_iter().map(|p| view! { <PersonRow p=p go=Callback::new(move |p: Person| attach(a, &p, Method::Roster))/> }).collect_view()}</div> }.into_any()
             }
         }}
+        {move || (online.get() && q.with(|q| q.trim().len() > 1) && !a.prefs.with(|p| p.radio_silent)).then(|| view! {
+            <button class="wide" disabled=move || asking.get() on:click=move |_| { let s = q.get_untracked(); asking.set(true); spawn_local(async move {
+                let r = call::<Vec<Identity>>("people_search", json!({"q": s})).await;
+                // Typing again while it was asking makes this answer out of date.
+                if q.try_get_untracked().is_some_and(|now| now == s) { far.set(Some(r)); }
+                let _ = asking.try_set(false);
+            }) }>{move || if asking.get() { "Asking the server" } else { "Look on the server" }}</button>
+        })}
+        {move || far.get().map(|r| match r {
+            Err(m) => view! { <p class="hint" role="status">{m}</p> }.into_any(),
+            Ok(v) if v.is_empty() => view! { <p class="hint" role="status">"Nobody on the server matches."</p> }.into_any(),
+            Ok(v) => view! { <div class="people">{v.into_iter().map(|identity| { let p = Person { id: String::new(), identity, low_titer_o: None, titer_date: None }; view! { <PersonRow p=p go=Callback::new(move |p: Person| attach(a, &p, Method::Roster))/> } }).collect_view()}</div> }.into_any(),
+        })}
         <div class="pair">
             {text("Last name", |i| i.last.clone(), |i, v| i.last = Some(v.to_uppercase()), false)}
             {text("First name", |i| i.first.clone(), |i, v| i.first = Some(v.to_uppercase()), false)}

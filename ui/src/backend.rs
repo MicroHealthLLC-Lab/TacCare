@@ -109,7 +109,9 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                 Value::Null
             }
             "photo_get" => json!(d.photos.get(&s("id")).cloned().ok_or("That photo is not on this phone.")?),
-            "stubs" => json!([]),
+            "stubs" => json!([{"id": "demo", "number": 99, "created": crate::now_ms() - 86_400_000 * 9}]),
+            "restore" => return Err("Bringing a casualty back needs the phone app.".into()),
+            "people_search" => json!([Identity { last: Some("TEST-SERVER".into()), first: Some("RILEY".into()), dod_id: Some("9999900077".into()), allergies: Some("Penicillin".into()), ..Default::default() }]),
             "usage" => json!({"total": 1_250_000, "photos": 1_100_000, "unsynced_entries": d.recs.iter().map(|r| r.events.len()).sum::<usize>(), "unsynced_photos": d.photos.len(), "oldest_unsynced": null, "offloaded": 0}),
             "offload_now" => json!(0),
             "models" => json!(Models { note: "Models run only on a phone.".into(), ..Default::default() }),
