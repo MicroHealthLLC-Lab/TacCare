@@ -46,6 +46,19 @@ function draw(src, w, h, max, q) {
   return c.toDataURL("image/jpeg", q).split(",")[1];
 }
 export function cam_shot(video, max, q) { return draw(video, video.videoWidth, video.videoHeight, max, q); }
+// Only what is inside the frame on screen, with a little room around it, at full sharpness.
+export function cam_crop(video, frame, max, q) {
+  const v = video.getBoundingClientRect(), f = frame.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+  const k = Math.max(v.width / vw, v.height / vh), room = 0.06;
+  const at = (a, b, n) => Math.max(0, Math.min(n, (a - b) / k));
+  const ox = v.left + (v.width - vw * k) / 2, oy = v.top + (v.height - vh * k) / 2;
+  const x0 = at(f.left - f.width * room, ox, vw), x1 = at(f.right + f.width * room, ox, vw), y0 = at(f.top - f.height * room, oy, vh), y1 = at(f.bottom + f.height * room, oy, vh);
+  const w = x1 - x0, h = y1 - y0, z = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas");
+  if (!(w > 0 && h > 0)) return cam_shot(video, max, q);
+  c.width = Math.round(w * z); c.height = Math.round(h * z);
+  c.getContext("2d").drawImage(video, x0, y0, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", q).split(",")[1];
+}
 export async function shrink(b64, mime, max, q) {
   const img = new Image();
   img.src = `data:${mime};base64,${b64}`;

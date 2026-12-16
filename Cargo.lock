@@ -1438,6 +1438,8 @@ name = "taccare-guide"
 version = "0.1.0"
 dependencies = [
  "safetensors",
+ "serde_json",
+ "taccare-core",
  "unicode-normalization",
 ]
 

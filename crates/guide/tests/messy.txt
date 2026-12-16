@@ -1,0 +1,58 @@
+# How people really ask under stress, written for the AI test before any prompt was tried. Same form as questions.txt.
+he's leaking all over and the strap isn't holding | 3a, 6a(2)
+blood is squirting out of his bicep | 3a
+the hole is right where his leg meets his body and it won't quit | 3b
+do I just shove this stuff in there or what | 3b
+how long am I leaning on this thing | 3b
+his color is bad and he's talking nonsense | 6b, 3d, 6e(1-3), 6e(5-8)
+skin is clammy, is he bleeding out inside | 6b, 3d, 6e(1-3), 6d
+his chest is making a slurping sound | 5b
+I put the plastic on his chest and now he's worse | 5b, 5a(1), 5a(2)
+he can't catch his breath since the blast | 5a(1), 5a(2)
+which spot do I stick him in for the lung thing | 5a(2)
+I darted him and nothing happened | 5a(4-6), 5a(3)
+I darted him and it was good for a while, now bad again | 5a(4-6)
+finger thing says 84 | 5c-f, 5a(1)
+his tongue is in the way | 4a-e, 5c-f
+jaw is shattered and he's drowning in it | 4a-e, 4f
+do I cut his throat open or wait | 4f
+this strap has been on since breakfast, take it off? | 6a(3)
+can I swap the strap for a bandage | 6a(3)
+do we have enough time for the clot drug | 6d
+which bag do I hang first | 6e(1-3), 6e(4)
+he got one unit, now what | 6e(4), 6e(5-8)
+is it ok if he drinks from my canteen | 6e(1-3), 13a-b
+he is shaking like a leaf and soaked | 7
+how do I wrap him so he doesn't freeze | 7
+he got his bell rung and won't listen to me | 8a-b
+one eye looks like a dinner plate | 8d
+I can see inside his head | 8e-f
+got glass in his eyeball | 9
+he says it hurts but he wants to keep shooting | 11a
+he's screaming, what can I give him | 11b, 11a
+gave him the K, now do I need his rifle | 11c
+he's going to barf | 11c
+do I need to give him something so it doesn't rot | 12
+he can't swallow, what do I give for infection | 12
+his guts are in my hands | 13a-b
+his arms are cooked | 14-15d, 15f-i
+how much water for someone half burned | 15e
+leg is bent wrong, do I straighten it | 16-17
+no heartbeat after the explosion, do I pump his chest | 16-17, 16-18
+what do I tell the bird | 18-19, 1, 16-18, 20
+they are ten minutes out, what's left to do | 20
+rounds are still coming in and he's down in the open | 1-5
+his hips feel loose | 6a(1)
+needle won't go in the vein | 6c
+how do I fix my radio | -
+what's the score of the game | -
+can you call my wife | -
+how do I clear a jammed rifle | -
+what's the best route back to base | -
+how do I make a field stove | -
+is there a god | -
+tell me a joke | -
+how do I treat a scorpion sting | -
+what's the dose of penicillin | -
+how do I disarm this mine | -
+my tooth is killing me | -

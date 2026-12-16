@@ -14,7 +14,7 @@ pub async fn call<T: DeserializeOwned>(cmd: &str, args: Value) -> Result<T, Stri
         let r = native::invoke(cmd, a).await.map_err(|e| e.as_string().unwrap_or_else(|| "TacCare could not do that.".into()))?;
         return serde_wasm_bindgen::from_value(r).map_err(|e| e.to_string());
     } else {
-        if cmd == "speak" {
+        if cmd == "speak" || cmd == "ai_id" || cmd == "chat_understand" {
             crate::app::sleep(900).await;
         }
         demo(cmd, args)?
@@ -33,6 +33,10 @@ struct Demo {
     photos: HashMap<String, String>,
 }
 thread_local!(static DEMO: RefCell<Demo> = RefCell::new(Demo::default()));
+
+fn ai() -> bool {
+    web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("ai"))
+}
 
 fn demo(cmd: &str, a: Value) -> Result<Value, String> {
     DEMO.with_borrow_mut(|d| {
@@ -63,7 +67,7 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                 } else if q.contains("pack") {
                     json!(taccare_core::api::Told { from: "pick".into(), text: "Which of these do you mean?".into(), passages: vec![quote("Tactical Field Care 8e", "Open skull wound", "DO NOT pack any material into the wound cavity.", "DO NOT pack any material into the wound cavity."), quote("Tactical Field Care 3b", "Packing a wound; junctional tourniquets", "Hemostatic dressings should be applied with at least 3 minutes of direct pressure.", "Hemostatic dressings should be applied with at least 3 minutes of direct pressure.")], ..Default::default() })
                 } else {
-                    json!(taccare_core::api::Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() })
+                    json!(taccare_core::api::Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), can_ask: ai(), ..Default::default() })
                 }
             }
             "chat_cited" => json!([taccare_core::api::Quote { cite: s("cite"), title: "Guideline passage".into(), lead: String::new(), text: "The full text is shown in the phone app.".into() }]),
@@ -138,9 +142,24 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
             "people_search" => json!([Identity { last: Some("TEST-SERVER".into()), first: Some("RILEY".into()), dod_id: Some("9999900077".into()), allergies: Some("Penicillin".into()), ..Default::default() }]),
             "usage" => json!({"total": 1_250_000, "photos": 1_100_000, "unsynced_entries": d.recs.iter().map(|r| r.events.len()).sum::<usize>(), "unsynced_photos": d.photos.len(), "oldest_unsynced": null, "offloaded": 0}),
             "offload_now" => json!(0),
+            // With ?ai in the address the preview acts as a phone that has the AI. Its answers are canned.
+            "models" if ai() => json!(Models { speech: true, vision: true, vision_supported: true, vision_mb: 2481, ..Default::default() }),
             "models" => json!(Models { note: "Models run only on a phone.".into(), ..Default::default() }),
+            "ai_note" => {
+                let n = s("note").to_lowercase();
+                let one = |body: Body, words: &str, need| taccare_core::ai::Offer { body, words: words.into(), need, hhmm: None };
+                let mut v = vec![];
+                if n.contains("thready") { v.push(one(Body::Note { text: taccare_core::finding::Finding::RadialWeak.note().into() }, "wrist pulse is thready", None)) }
+                if n.contains("cranked") { v.push(one(Body::Tq { limb: taccare_core::body::Limb::RLeg, action: TqAction::Applied, kind: None }, "cranked a strap on the leg", Some(taccare_core::voice::Need::Side))) }
+                json!(v)
+            }
+            "chat_understand" => if s("question").to_lowercase().contains("squirt") { json!(Told { from: "guide".into(), passages: vec![taccare_core::api::Quote { cite: "Tactical Field Care 3a".into(), title: "Stopping bleeding: tourniquets".into(), lead: "Use a CoTCCC-recommended limb tourniquet to control life-threatening external hemorrhage.".into(), text: "Use a CoTCCC-recommended limb tourniquet to control life-threatening external hemorrhage.".into() }], ..Default::default() }) } else { Value::Null },
+            "ai_answer" => if s("said").contains("zebra") { Value::Null } else { json!(0) },
+            "ai_columns" => json!({a["cols"][0][0].to_string(): "Unit"}),
+            "ai_id" => json!(taccare_core::ai::IdRead { identity: Identity { last: Some("TEST-ADAMS".into()), first: Some("JORDAN".into()), dod_id: Some("9999900001".into()), blood: Some("O+".into()), ..Default::default() }, source: "Dog tag, read by the AI".into(), check: vec!["dod_id".into()], ai: true, strong: false }),
             "sync_now" | "sync_test" => json!(SyncReport { message: "Sync needs the phone app.".into(), ..Default::default() }),
             "transcribe" => json!({"text": "Gunshot wound right thigh, tourniquet right leg fourteen thirty-two, ketamine fifty IN, pulse one-twenty, he's responding to voice", "sure": true}),
+            "recognize" if ai() => json!(Seen { lines: ["TEST-ADAMS", "JORDAN A", "O POS"].map(|t| Line { text: t.into(), ..Default::default() }).to_vec(), ..Default::default() }),
             "recognize" => json!(Seen::default()),
             "change_pin" => {
                 d.pin = Some(s("pin"));

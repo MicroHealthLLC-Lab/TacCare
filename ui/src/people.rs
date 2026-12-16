@@ -110,6 +110,8 @@ pub fn RosterSheet() -> impl IntoView {
     let paste = RwSignal::new(None::<String>);
     let busy = RwSignal::new(false);
     let fixing = RwSignal::new(false);
+    // What the AI thinks unknown columns are. A tap takes it; the values always come from the file.
+    let hints = RwSignal::new(BTreeMap::<usize, Field>::new());
     let maps = StoredValue::new(HashMap::<String, BTreeMap<usize, Field>>::new());
     spawn_local(async move {
         if let Ok(Some(m)) = call::<Option<HashMap<String, BTreeMap<usize, Field>>>>("secret_get", json!({"k": "roster_maps"})).await {
@@ -120,6 +122,12 @@ pub fn RosterSheet() -> impl IntoView {
         match roster::parse_best(&g, &maps.get_value()) {
             Some((i, p)) => {
                 let keep = g[i].clone();
+                hints.set(BTreeMap::new());
+                if a.ai_now() && !p.unsure.is_empty() {
+                    let taken: Vec<Field> = p.mapping.values().copied().collect();
+                    let cols: Vec<(usize, String, Vec<String>)> = p.unsure.iter().take(8).map(|(i, h)| (*i, p.header.get(*i).filter(|x| !x.is_empty()).unwrap_or(h).clone(), keep.1.iter().rev().filter_map(|r| r.get(*i)).filter(|v| !v.trim().is_empty() && Some(*v) != p.header.get(*i)).take(3).map(|v| v.chars().take(30).collect()).collect())).collect();
+                    spawn_local(async move { if let Ok(m) = call::<BTreeMap<usize, Field>>("ai_columns", json!({"cols": cols, "taken": taken})).await { let _ = hints.try_set(m); } });
+                }
                 grids.set_value(vec![keep]);
                 name.set(n);
                 parsed.set(Some(p));
@@ -197,6 +205,9 @@ pub fn RosterSheet() -> impl IntoView {
                     {(p.full_ssn_cut > 0).then(|| view! { <p class="hint">{format!("{} full Social Security numbers were cut to the last four. The full numbers were not kept.", p.full_ssn_cut)}</p> })}
                     {(!p.ignored.is_empty()).then(|| view! { <p class="hint">{format!("Not kept: {}", p.ignored.join(", "))}</p> })}
                     {(!p.unsure.is_empty()).then(|| view! { <p class="hint">"Some columns were not recognized. Use Fix columns if they matter."</p> })}
+                    {move || { let h = hints.get(); let p = parsed.get_untracked(); h.into_iter().filter_map(|(i, f)| { let p = p.as_ref()?; let head = p.header.get(i).filter(|h| !h.is_empty()).cloned().or(p.unsure.iter().find(|u| u.0 == i).map(|u| u.1.clone()))?; Some(view! { <div class="guess"><b>{format!("Is \u{201c}{head}\u{201d} the {}?", f.label().to_lowercase())}</b>
+                        <button class="yes" on:click=move |_| { let Some(mut p) = parsed.get_untracked() else { return }; p.mapping.retain(|_, x| *x != f); p.mapping.insert(i, f); let fixed = HashMap::from([(p.fingerprint.clone(), p.mapping.clone())]); hints.update(|h| { h.remove(&i); }); parsed.set(Some(grids.with_value(|g| roster::parse(&g[0].1, &fixed)))); }>"Yes"</button>
+                        <button on:click=move |_| hints.update(|h| { h.remove(&i); })>"No"</button></div> }) }).collect_view() }}
                     <div class="problems">{problems.into_iter().map(|(i, r)| view! {
                         <div class="problem"><b>{r.person.identity.display().unwrap_or_else(|| format!("Row {}", r.line))}</b>
                             {r.flags.into_iter().enumerate().map(|(f, flag)| view! { <p>{flag.message.clone()}

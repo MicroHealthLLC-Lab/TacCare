@@ -32,9 +32,11 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
         Sheet::Menu => "Menu".into(),
         Sheet::Guide(_) => "The guideline".into(),
         Sheet::Voice => "Listening and speaking".into(),
+        Sheet::Next => "What to do next".into(),
+        Sheet::Find(_) => "Find a record".into(),
     };
-    let full = matches!(sheet, Sheet::Camera | Sheet::Scan | Sheet::Roster | Sheet::Settings | Sheet::Handoff | Sheet::Receive | Sheet::Photo(_));
-    let sensitive = matches!(sheet, Sheet::Identity | Sheet::Roster | Sheet::Handoff | Sheet::Timeline | Sheet::Photo(_));
+    let full = matches!(sheet, Sheet::Camera | Sheet::Scan | Sheet::Roster | Sheet::Settings | Sheet::Handoff | Sheet::Receive | Sheet::Photo(_) | Sheet::Next | Sheet::Find(_));
+    let sensitive = matches!(sheet, Sheet::Find(_) | Sheet::Identity | Sheet::Roster | Sheet::Handoff | Sheet::Timeline | Sheet::Photo(_));
     view! {
         <div class="veil" on:click=close></div>
         <section class="sheet" class:full=full role="dialog" aria-modal="true" aria-label=title.clone()>
@@ -61,6 +63,8 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
                     Sheet::Menu => view! { <Menu/> }.into_any(),
                     Sheet::Guide(q) => view! { <crate::chat::Guide quotes=q/> }.into_any(),
                     Sheet::Voice => view! { <crate::chat::VoiceSheet/> }.into_any(),
+                    Sheet::Next => view! { <crate::advise::NextSheet/> }.into_any(),
+                    Sheet::Find(q) => view! { <crate::find::FindSheet query=q/> }.into_any(),
                 }}
             </div>
         </section>
@@ -89,6 +93,7 @@ fn Menu() -> impl IntoView {
                 <button on:click=go(Sheet::Timeline)>{icon("clock")}<span>"Timeline"<small>"Every entry, with who and when"</small></span></button>
                 <button on:click=move |_| { let closed = a.card.with_untracked(|c| c.closed); a.record(if closed { Body::Reopened } else { Body::Closed }); a.sheet.set(None) }>{icon("done")}<span>{if a.card.with_untracked(|c| c.closed) { "Reopen this card" } else { "Close this card" }}<small>"A closed card can be removed from the phone after it syncs"</small></span></button>
             })}
+            <button on:click=go(Sheet::Find(String::new()))>{icon("search")}<span>"Find a record"<small>"By name, ID, injury or treatment"</small></span></button>
             <button on:click=go(Sheet::Receive)>{icon("receive")}<span>"Receive a casualty"<small>"Scan, tap or pick a phone nearby"</small></span></button>
             {move || { let closed: Vec<_> = a.recs.with(|r| r.iter().filter_map(|r| { let c = Card::build(&r.events); c.closed.then(|| (r.id.clone(), r.number, c.identity.display())) }).collect()); (!closed.is_empty()).then(|| view! {
                 <h3>"Closed cards"</h3>{closed.into_iter().map(|(id, n, name)| view! { <button on:click=move |_| { a.cur.set(Some(id.clone())); a.sheet.set(None) }>{format!("C{n} {}", name.unwrap_or_else(|| "Unidentified".into()))}</button> }).collect_view()}
@@ -142,7 +147,7 @@ fn Entry(id: String) -> impl IntoView {
     move || {
         let Some(e) = a.find(&id.get()) else { return view! { <p>"This entry was removed."</p> }.into_any() };
         let at = e.at;
-        let how = match e.method { Method::Tap => "tapped", Method::Voice => "dictated", Method::Photo => "from a photo", Method::Scan => "scanned", Method::Roster => "from the roster", Method::Handoff => "handed off", Method::Sync => "from the server" };
+        let how = match e.method { Method::Tap => "tapped", Method::Voice => "dictated", Method::Photo => "from a photo", Method::Ai => "read by the AI, agreed by a person", Method::Scan => "scanned", Method::Roster => "from the roster", Method::Handoff => "handed off", Method::Sync => "from the server" };
         let extra = match e.body.clone() {
             Body::Tq { limb, kind, .. } => {
                 let k = kind.clone();
@@ -171,7 +176,7 @@ fn Entry(id: String) -> impl IntoView {
         view! {
             <p class="entry-what">{handoff::describe(&e.body)}</p>
             <p class="entry-who">{format!("{} {}, {how}", e.author.role, e.author.name)}</p>
-            {waiting.then(|| view! { <button class="confirm" on:click=move |_| { if let Some(c) = a.event(now_ms(), Method::Tap, true, Body::Confirm { target: target.clone() }) { a.push(vec![c]); } a.sheet.set(None) }>"Confirm"</button> })}
+            {waiting.then(|| view! { <button class="confirm" on:click=move |_| { if let Some(e) = a.find(&target) { crate::advise::confirm(a, vec![e]); } a.sheet.set(None) }>"Confirm"</button> })}
             <div class="entry-time"><b>{a.time(at)}</b>
                 <div>{[(-10, "-10"), (-5, "-5"), (-1, "-1"), (1, "+1")].map(|(m, t)| view! { <button on:click=move |_| swap(Some(at + m * 60_000), None)>{t}</button> })}</div>
             </div>

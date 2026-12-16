@@ -1,0 +1,84 @@
+# note | findings or treatments that are really in it (codes of crates/core/src/ai.rs), "-" for none. "Side?" needs no mark here.
+# Codes the fixed word list already finds are not required of the AI and are listed after "+".
+wrist pulse is real thready and he looks grey | RadialWeak
+I can barely feel anything at his wrist | RadialWeak RadialNone
+can't find a pulse at either wrist | RadialNone
+good solid pulse at the wrist | RadialStrong
+blood is still coming out from under the bandage | Bleeding
+the dressing keeps filling up with blood | Bleeding
+we got the bleeding under control | BleedingStopped
+leg came clean off below the knee | Amputation
+his hand is hanging by a thread | Amputation
+making a wet bubbling noise in his throat | AirwayBlocked
+he keeps choking on blood | - + AirwayBlocked
+throat is open and he is moving air fine | AirwayClear BreathEasy
+he is fighting for every breath | BreathHard
+sucking wind and can only say one word at a time | BreathHard
+left side of the chest isn't moving air when I listen | QuietSide
+smacked his helmet hard on the turret | HeadHit
+took a brick to the skull | HeadHit
+won't squeeze my fingers when I ask him to | NotObeying
+gave me a thumbs up when I asked | Obeying
+left pupil is huge and the right one is tiny | Pupils
+arms went stiff and straight, toes pointing down | Pupils
+eyebrows are gone and black stuff around his nostrils | FaceBurn
+screams when I press on his hips | PelvisHurt
+shin is bent the wrong way | Fracture
+bone poking out of his forearm | Fracture
+there's metal in his eye | EyeHurt
+his insides are hanging out of his belly | GutsOut
+air is whistling through a hole under his collarbone | OpenChest
+he just puked everywhere | Vomiting
+he can't keep anything down, no way he swallows pills | Vomiting CannotSwallow
+he popped his combat pills an hour ago | PillsTaken
+heart stopped and he quit breathing | NoLife
+he is freezing and drenched | Cold
+got a CAT cranked down on his left thigh | Tourniquet
+strapped his right arm up high to stop the blood | Tourniquet
+stuffed the groin with gauze and leaned on it | Packed
+shoved kerlix in the armpit wound | Packed
+wrapped an ace bandage tight around the calf | PressureDressing Dressing
+slapped a hyfin on the right chest | ChestSeal
+stuck the needle in the left side second rib space | NeedleChest
+darted the right chest | NeedleChest
+put a tube in his nose | NoseAirway
+we are squeezing the bag for him | Bagging
+flipped him onto his side | RecoveryPosition
+cinched the sam sling around his hips | PelvicBinder
+taped a cup over the right eye | EyeShield
+tied his leg to a stick so it can't move | Splint
+bundled him in the space blanket with the heater | Warmed
+took his rifle and grenades off him | Disarmed
+got a line in the left arm | IV
+drilled the tibia | IO
+wrist pulse thready, rolled him on his side, hit his head on the door | RadialWeak RecoveryPosition + HeadHit
+no trouble breathing and no bleeding | -
+he is not vomiting | -
+pelvis is stable, no pain | -
+no head injury that I can see | -
+watch him for trouble breathing | -
+might need a tourniquet if it gets worse | -
+we are out of chest seals | -
+tried to get a line but couldn't | -
+asked for a pelvic binder | -
+will splint the leg when we get back | -
+pupils are equal and round | -
+his buddy says he was talking to his wife this morning | -
+weather is closing in, bird delayed twenty minutes | -
+wallet and phone are in his left cargo pocket | -
+he speaks only Ukrainian | -
+told him we are getting him home | -
+call sign Bravo two, grid to follow | -
+he wants a cigarette | -
+wedding ring taped to his hand | -
+sergeant has his radio | -
+hurts when he laughs | -
+he is tired and hungry | -
+second platoon took two more casualties | -
+his left boot is missing | -
+the other guy has a broken leg, not him | -
+checked his back, nothing there | -
+says his ears are ringing | -
+he was driving the second truck | -
+he is mad at the lieutenant | -
+good color, warm hands | -

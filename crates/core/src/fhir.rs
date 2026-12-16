@@ -458,10 +458,10 @@ pub fn log_id(casualty: &str, device: &str) -> String {
     format!("{casualty}.log.{device}")
 }
 
-/// What may leave the phone: everything except photo guesses nobody has accepted.
+/// What may leave the phone: everything except what the AI saw or read and nobody has accepted.
 pub fn shareable(events: &[Event]) -> Vec<&Event> {
     let ok = confirmed_later(events);
-    events.iter().filter(|e| e.confirmed || e.method != Method::Photo || ok.contains(e.id.as_str())).collect()
+    events.iter().filter(|e| e.confirmed || !matches!(e.method, Method::Photo | Method::Ai) || ok.contains(e.id.as_str())).collect()
 }
 
 /// The exact entry list, so another TacCare device can continue the same casualty with

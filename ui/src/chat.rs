@@ -44,11 +44,13 @@ pub struct Talk {
     pub note: RwSignal<String>,
     /// Counts up with every new thing to say, so that an old one knows it was replaced.
     say: StoredValue<u32>,
+    /// What the AI thinks was answered: the question, the answer's key and its words.
+    pub guess: RwSignal<Option<(String, String, String)>>,
     awake: StoredValue<Ms>,
 }
 impl Talk {
     pub fn new() -> Talk {
-        Talk { voice: RwSignal::new(Voice::Quiet), walking: RwSignal::new(false), turns: RwSignal::new(vec![]), note: RwSignal::new(String::new()), say: StoredValue::new(0), awake: StoredValue::new(0) }
+        Talk { voice: RwSignal::new(Voice::Quiet), walking: RwSignal::new(false), turns: RwSignal::new(vec![]), note: RwSignal::new(String::new()), say: StoredValue::new(0), guess: RwSignal::new(None), awake: StoredValue::new(0) }
     }
 }
 
@@ -109,6 +111,7 @@ fn leave(a: App) {
 
 /// Write an answer and what it means for the card.
 fn answer(a: App, p: &Prompt, pick: &str, method: Method) {
+    a.chat.guess.set(None);
     let kind = a.prefs.with_untracked(|p| p.tq_type.clone());
     let sure = method == Method::Tap;
     let now = now_ms();
@@ -123,6 +126,7 @@ fn answer(a: App, p: &Prompt, pick: &str, method: Method) {
     a.chat.note.set(if sure { String::new() } else { format!("I heard: {}", p.label(pick)) });
 }
 fn back(a: App) {
+    a.chat.guess.set(None);
     let Some((_, _, id)) = state(a, false).trail.last().cloned() else { return };
     let mut ids = match a.find(&id).map(|e| e.body) { Some(Body::Walk { wrote, .. }) => wrote, _ => vec![] };
     ids.push(id);
@@ -145,12 +149,28 @@ pub fn heard(a: App, text: &str, method: Method) {
     }
     if !a.chat.walking.get_untracked() {
         let low = text.to_lowercase();
-        if ["walk me through", "walk me thru", "what do i do now", "what do i do next", "help me treat"].iter().any(|w| low.contains(w)) {
+        if ["walk me through", "walk me thru", "help me treat"].iter().any(|w| low.contains(w)) {
             return begin(a, false);
+        }
+        // "Find Garcia" looks through every record on this phone.
+        if let Some(q) = ["find casualty ", "find patient ", "find record ", "find ", "look up ", "search for "].iter().find_map(|w| low.strip_prefix(w)) {
+            return a.sheet.set(Some(Sheet::Find(q.trim_end_matches(['.', '?']).to_string())));
         }
         return ask(a, text.into());
     }
     let Some(p) = state(a, false).now else { return };
+    // "Did you mean: Weak?" takes a yes or a no, or a better answer.
+    if let Some((_, key, _)) = a.chat.guess.get_untracked().filter(|g| g.0 == p.id) {
+        let w: String = text.to_lowercase().chars().filter(|c| c.is_alphabetic() || *c == ' ').collect();
+        a.chat.guess.set(None);
+        if ["yes", "yeah", "yep", "yup", "correct", "right", "affirmative", "that is right", "thats right", "yes i did", "yes it is", "roger"].contains(&w.trim()) {
+            return answer(a, &p, &key, method);
+        }
+        if ["no", "nope", "negative", "wrong", "no i did not"].contains(&w.trim()) {
+            a.chat.note.set("Say it again, or tap an answer.".into());
+            return say(a, format!("Say it again. {}", p.title));
+        }
+    }
     match walk::hear(&p, text) {
         Heard::Pick(k) => {
             answer(a, &p, &k, method);
@@ -178,10 +198,33 @@ pub fn heard(a: App, text: &str, method: Method) {
                 a.chat.note.set(format!("Added {n} to the card. Now this one."));
                 return say(a, format!("Added to the card. {}", p.title));
             }
-            a.chat.note.set(format!("I heard \u{201c}{text}\u{201d}. Say it again, or tap an answer."));
-            say(a, format!("Say that again. {}", p.title));
+            if a.ai_now() && !p.choices.is_empty() {
+                return guess(a, p, text.into());
+            }
+            again(a, &p, text);
         }
     }
+}
+
+fn again(a: App, p: &Prompt, text: &str) {
+    a.chat.note.set(format!("I heard \u{201c}{text}\u{201d}. Say it again, or tap an answer."));
+    say(a, format!("Say that again. {}", p.title));
+}
+/// The word lists did not know it. The AI may, but only a yes writes anything.
+fn guess(a: App, p: Prompt, text: String) {
+    a.chat.note.set(format!("I heard \u{201c}{text}\u{201d}. Working out what that means."));
+    spawn_local(async move {
+        let labels: Vec<String> = p.choices.iter().map(|c| c.label.clone()).collect();
+        let n = call::<Option<usize>>("ai_answer", json!({"asked": p.title, "choices": labels, "said": text})).await.ok().flatten();
+        // Answered by touch, or left, while it was thinking.
+        if !a.chat.walking.get_untracked() || state(a, false).now.is_none_or(|q| q.id != p.id) {
+            return;
+        }
+        let Some(c) = n.and_then(|n| p.choices.get(n)) else { return again(a, &p, &text) };
+        a.chat.note.set(format!("I heard \u{201c}{text}\u{201d}."));
+        a.chat.guess.set(Some((p.id.clone(), c.key.clone(), c.label.clone())));
+        say(a, format!("Did you mean: {}?", c.label));
+    });
 }
 
 /// The person says which passage was meant.
@@ -191,6 +234,7 @@ fn choose(a: App, place: usize, n: usize) {
     let q = told.passages.remove(n);
     told.passages.insert(0, q.clone());
     told.from = "guide".into();
+    told.can_ask = false;
     a.chat.turns.update(|t| t[place].1.told = Some(told));
     keep(a, &cur, &turn.ask, &q.lead, &q.cite);
     say(a, aloud(&q));
@@ -204,6 +248,13 @@ fn aloud(q: &Quote) -> String {
 fn ask(a: App, q: String) {
     let Some(cur) = a.cur.get_untracked() else { return };
     let cards = || a.recs.with_untracked(|r| r.iter().map(|r| { let mut c = Card::build(&r.events); c.number = r.number; c }).collect::<Vec<_>>());
+    let role = a.profile.with_untracked(|p| p.role.clone());
+    if let Some(k) = ask::care(&q) {
+        let text = a.card.with_untracked(|c| ask::cared(k, c, &role, now_ms()));
+        a.chat.turns.update(|t| t.push((cur.clone(), Turn { ask: q.clone(), told: Some(Told { from: "care".into(), text: text.clone(), ..Default::default() }), plain: Plain::None })));
+        keep(a, &cur, &q, &text, "");
+        return say(a, text.lines().take(3).collect::<Vec<_>>().join(" "));
+    }
     let known = ask::everyone(&q, &cards()).or_else(|| a.card.with_untracked(|c| ask::record(&q, c, now_ms(), a.offset())));
     let place = a.chat.turns.with_untracked(|t| t.len());
     let turn = |told| Turn { ask: q.clone(), told, plain: Plain::None };
@@ -220,6 +271,16 @@ fn ask(a: App, q: String) {
             Ok(t) => t,
             Err(e) => Told { from: "no".into(), text: e, ..Default::default() },
         };
+        let mut told = told;
+        if told.can_ask {
+            // What search has is on screen at once. The AI may settle it, unless the person did.
+            put(&|t| t.told = Some(told.clone()));
+            let about = a.card.with_untracked(|c| handoff::mist(c, None).into_iter().nth(1).map(|m| m.1).filter(|t| t != "Not recorded").unwrap_or_default());
+            let better = call::<Option<Told>>("chat_understand", json!({"question": q, "about": about})).await.ok().flatten();
+            let open = a.chat.turns.with_untracked(|t| t.get(place).is_some_and(|t| t.1.told.as_ref().is_some_and(|t| t.can_ask)));
+            if !open { return }
+            told = better.unwrap_or(Told { can_ask: false, ..told });
+        }
         put(&|t| t.told = Some(told.clone()));
         if told.from == "pick" {
             let n = ["One", "Two", "Three"];
@@ -408,10 +469,12 @@ fn Bubble(turn: Turn, #[prop(optional)] place: usize) -> impl IntoView {
             Some(t) if t.from == "guide" => {
                 let first = t.passages.first().cloned().unwrap_or_default();
                 let more: Vec<Quote> = t.passages.iter().skip(1).cloned().collect();
+                let here = a.card.with_untracked(|c| advice::here(c, &first.cite, now_ms()));
                 view! {
                     <div class="told quoted">
                         <blockquote>{first.lead.clone()}</blockquote>
                         <button class="cite" on:click=open(first.clone())><b>{first.title.clone()}</b><span>{format!("TCCC {}", first.cite)}</span></button>
+                        {(!here.is_empty()).then(|| view! { <div class="here"><b>"For this casualty"</b>{here.into_iter().map(|l| view! { <p>{l}</p> }).collect_view()}</div> })}
                         {match turn.plain {
                             Plain::Here(w) => view! { <div class="plain"><small>"In plain words, by the AI on this phone. It can leave things out: go by the guideline."</small><p>{w}</p></div> }.into_any(),
                             Plain::Coming => view! { <small role="status">"Putting it in plain words"</small> }.into_any(),
@@ -422,17 +485,24 @@ fn Bubble(turn: Turn, #[prop(optional)] place: usize) -> impl IntoView {
                 }.into_any()
             }
             Some(t) if t.from == "pick" => view! {
-                <div class="told which"><p>{t.text}</p>{t.passages.into_iter().enumerate().map(|(n, q)| view! { <button on:click=move |_| choose(a, place, n)><i>{n + 1}</i><span>{q.title}</span></button> }).collect_view()}</div>
+                <div class="told which">{looking(t.can_ask)}<p>{t.text}</p>{t.passages.into_iter().enumerate().map(|(n, q)| view! { <button on:click=move |_| choose(a, place, n)><i>{n + 1}</i><span>{q.title}</span></button> }).collect_view()}</div>
             }.into_any(),
             Some(t) => view! {
                 <div class=format!("told {}", t.from)>
+                    {looking(t.can_ask)}
                     {t.text.lines().map(|l| match l.split_once(": ").filter(|x| t.from == "record" && x.0.len() < 14) { Some((k, v)) => view! { <p><b>{k.to_string()}</b>" "{v.to_string()}</p> }.into_any(), None => view! { <p>{l.to_string()}</p> }.into_any() }).collect_view()}
                     {(t.from == "record").then(|| view! { <small>"From this card"</small> })}
+                    {(t.from == "care").then(|| view! { <button class="cite" on:click=move |_| a.sheet.set(Some(Sheet::Next))><b>"Show the steps"</b><span>"From this card and the TCCC guidelines. Training use only."</span></button> })}
                     {(!t.passages.is_empty()).then(|| view! { <div class="also">{t.passages.into_iter().map(|q| { let t = q.title.clone(); view! { <button on:click=open(q)>{t}</button> } }).collect_view()}</div> })}
                 </div>
             }.into_any(),
         }}
     }
+}
+
+/// Shown while the AI works on a question that search could not settle.
+fn looking(on: bool) -> impl IntoView {
+    on.then(|| view! { <p class="closer" role="status">"Looking closer"</p> })
 }
 
 #[component]
@@ -466,7 +536,7 @@ fn Thread() -> impl IntoView {
             {move || (begun.get().0).then(|| view! { <button class="link again" on:click=move |_| begin(a, true)>"Start again from the first step"</button> })}
             {move || (mine().is_empty() && old().is_empty()).then(|| view! {
                 <div class="tries"><p>"Or ask about this casualty, or about TCCC"</p>
-                    {["What has been done so far?", "What is missing?", "When can a tourniquet come off?", "How do I seal a chest wound?"].map(|q| view! { <button on:click=move |_| heard(a, q, Method::Tap)>{q}</button> })}
+                    {["What do I do next?", "How are they doing?", "What has been done so far?", "When can a tourniquet come off?", "How do I seal a chest wound?"].map(|q| view! { <button on:click=move |_| heard(a, q, Method::Tap)>{q}</button> })}
                 </div>
             })}
             {move || old().into_iter().map(|(ask, answer, cite)| view! { <Bubble turn=Turn { ask, told: Some(Told { from: if cite.is_empty() { "record".into() } else { "old".into() }, text: if cite.is_empty() { answer } else { format!("{answer}\nTCCC {cite}") }, ..Default::default() }), plain: Plain::None }/> }).collect_view()}
@@ -510,6 +580,7 @@ fn WalkView() -> impl IntoView {
         <div class="walk" node_ref=top>
             <ol class="steps" aria-hidden="true">{Step::ALL.map(|s| view! { <li class:on=move || prompt.with(|p| p.as_ref().and_then(|p| p.step) == Some(s)) class:past=move || prompt.with(|p| p.as_ref().is_some_and(|p| p.step.map_or(p.id.starts_with('z') || p.id.starts_with('n'), |n| n > s)))>{s.letter()}</li> })}</ol>
             <p class="walk-note" role="status">{move || a.chat.note.get()}</p>
+            {move || { let g = a.chat.guess.get().filter(|g| prompt.with(|p| p.as_ref().is_some_and(|p| p.id == g.0))); g.map(|(_, key, label)| view! { <div class="guess" role="alert"><b>{format!("Did you mean: {label}?")}</b><button class="yes" on:click=move |_| if let Some(p) = prompt.get_untracked() { answer(a, &p, &key, Method::Voice) }>"Yes"</button><button on:click=move |_| a.chat.guess.set(None)>"No"</button></div> }) }}
             {move || latest().map(|(n, t)| view! { <div class="aside"><Bubble turn=t place=n/><button class="confirm" on:click=move |_| { aside.set(a.chat.turns.with_untracked(Vec::len)); if let Some(p) = prompt.get_untracked() { say(a, p.speech()) } }>"Back to the steps"</button></div> })}
             {move || latest().is_none().then(|| prompt.get()).flatten().map(|p| view! { <StepCard p=p waiting=waiting()/> })}
             <div class="walk-foot">

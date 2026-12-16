@@ -12,14 +12,15 @@ fn mb(b: u64) -> String {
 #[component]
 pub fn Settings() -> impl IntoView {
     let a = app();
-    let tab = RwSignal::new("sync");
+    let tab = a.tab;
     view! {
-        <div class="seg wrap">{[("sync", "Sync"), ("storage", "Storage"), ("display", "Display"), ("security", "Security"), ("you", "You"), ("about", "About")].map(|(k, t)| view! { <button class:on=move || tab.get() == k on:click=move |_| tab.set(k)>{t}</button> })}</div>
+        <div class="seg wrap tabs">{[("sync", "Sync"), ("storage", "Storage"), ("display", "Display"), ("security", "Security"), ("ai", "AI"), ("you", "You"), ("about", "About")].map(|(k, t)| view! { <button class:on=move || tab.get() == k on:click=move |_| tab.set(k)>{t}</button> })}</div>
         {move || match tab.get() {
             "sync" => view! { <Sync/> }.into_any(),
             "storage" => view! { <Storage/> }.into_any(),
             "display" => view! { <Display/> }.into_any(),
             "security" => view! { <Security/> }.into_any(),
+            "ai" => view! { <Ai/> }.into_any(),
             "you" => {
                 let p = RwSignal::new(a.profile.get_untracked());
                 view! { <ProfileFields p=p/><button class="confirm stick" on:click=move |_| { let v = p.get_untracked(); a.profile.set(v.clone()); a.send("secret_put", json!({"k": "profile", "v": v})); a.sheet.set(None) }>"Save"</button> }.into_any()
@@ -177,33 +178,51 @@ fn Security() -> impl IntoView {
     }
 }
 
+/// Everything about the AI in one place: what it is for, whether it is here, and on or off.
 #[component]
-fn About() -> impl IntoView {
+fn Ai() -> impl IntoView {
     let a = app();
-    let m = RwSignal::new(Models::default());
-    let load = move || spawn_local(async move { if let Ok(v) = call::<Models>("models", json!({})).await { let _ = m.try_set(v); } });
-    load();
     let busy = RwSignal::new(false);
+    spawn_local(a.look_models());
     spawn_local(async move {
         // Keeps the download percentage current until this screen is closed.
         while let Some(b) = busy.try_get_untracked() {
-            if b {
-                load();
-            }
+            if b || a.models.with_untracked(|m| m.note.starts_with("Downloading")) { a.look_models().await }
             sleep(1500).await;
         }
     });
+    let m = a.models;
+    let size = move || format!("{:.1} GB", m.with(|m| m.vision_mb) as f32 / 1000.0);
+    view! {
+        <p class="lead">{move || m.with(|m| if !m.vision_supported { "This phone cannot run the AI. Everything in TacCare works without it." } else if m.vision { "The AI is on this phone. It runs here, and nothing it reads leaves the phone." } else { "TacCare works without the AI. With it, the app understands more of what you say, write and photograph." })}</p>
+        {move || m.with(|m| !m.note.is_empty()).then(|| view! { <p class="hint" role="status">{m.with(|m| m.note.clone())}</p> })}
+        {move || m.with(|m| m.vision_supported && !m.vision).then(|| view! { <button class="confirm" disabled=move || busy.get() on:click=move |_| { busy.set(true); spawn_local(async move { if let Err(e) = call::<Value>("install_vision", json!({})).await { a.error.set(Some(e)); } let _ = busy.try_set(false); a.look_models().await; }) }>{move || if busy.get() { "Downloading".to_string() } else { format!("Download, {}", size()) }}</button><p class="hint">"Needs Wi-Fi. If it stops, it goes on from where it was."</p> })}
+        {move || m.with(|m| m.vision_supported && m.vision).then(|| view! { {toggle(a, "Use the AI", |p| p.ai, |p, v| p.ai = v)}{move || a.prefs.with(|p| p.ai).then(|| toggle(a, "Describe photos as they are taken", |p| p.photo_ai, |p, v| p.photo_ai = v))} })}
+        <h3>"What it does"</h3>
+        <dl class="uses">{[
+            ("Notes", "Finds injuries and treatments in what you dictate or write, and asks before adding them."),
+            ("ID cards and dog tags", "Reads worn or unusual ones from a picture."),
+            ("Chat", "Understands a question however it is put, and finds the guideline that answers it."),
+            ("Walk me through", "Works out an answer it has not heard before, and checks it with you."),
+            ("Photos", "Suggests what can be seen, for you to confirm."),
+            ("Rosters", "Suggests what unknown columns are."),
+        ].map(|(k, v)| view! { <div><dt>{k}</dt><dd>{v}</dd></div> })}</dl>
+        <p class="hint">"It never decides on care. What to do next and the evacuation category come from written TCCC rules, with or without the AI."</p>
+    }
+}
+
+#[component]
+fn About() -> impl IntoView {
+    let a = app();
+    let m = a.models;
     view! {
         <p class="lead">"TacCare is in development. Its clinical content has not been reviewed by a clinician. Do not use it on real patients."</p>
         <dl class="read">
             <div><dt>"Version"</dt><dd>{env!("CARGO_PKG_VERSION")}</dd></div>
             <div><dt>"Content"</dt><dd>{content::VERSION}</dd></div>
             <div><dt>"Speech"</dt><dd>{move || if m.with(|m| m.speech) { "Ready, on this phone" } else { "Not installed" }}</dd></div>
-            <div><dt>"Photo descriptions"</dt><dd>{move || m.with(|m| if !m.vision_supported { "Not available on this phone" } else if m.vision { "Installed, Gemma 4 E2B" } else { "Not installed" })}</dd></div>
+            <div><dt>"AI"</dt><dd>{move || m.with(|m| if !m.vision_supported { "Not available on this phone" } else if m.vision { "Gemma 4 E2B, on this phone" } else { "Not installed" })}</dd></div>
             <div><dt>"Memory"</dt><dd>{move || a.boot.with(|b| format!("{:.1} GB", b.ram_mb as f32 / 1024.0))}</dd></div>
         </dl>
-        <p class="hint">{move || m.with(|m| m.note.clone())}</p>
-        {toggle(a, "Describe photos automatically", |p| p.photo_ai, |p, v| p.photo_ai = v)}
-        {move || m.with(|m| m.vision_supported && !m.vision).then(|| view! { <button class="wide" disabled=move || busy.get() on:click=move |_| { busy.set(true); spawn_local(async move { if let Err(e) = call::<Value>("install_vision", json!({})).await { a.error.set(Some(e)); } busy.set(false); load(); }) }>{move || if busy.get() { "Downloading" } else { "Download the photo model" }}<small>{move || format!("About {:.1} GB. Use Wi-Fi.", m.with(|m| m.vision_mb) as f32 / 1000.0)}</small></button> })}
     }
 }

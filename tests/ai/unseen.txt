@@ -1,0 +1,49 @@
+# Written after the note reading was settled, and not tuned on. Same form as notes.txt.
+pulse at the wrist is barely there | RadialWeak
+can't find a pulse at either wrist | RadialNone
+blood still pumping out from under the bandage | Bleeding
+arm is gone at the elbow | Amputation
+making snoring noises, can't keep his airway open | AirwayBlocked + BreathHard
+gasping for air and breathing fast | BreathHard
+no sounds on the right side of his chest | QuietSide
+took shrapnel to the helmet, knocked out for a minute | HeadHit
+looks at me but won't squeeze my fingers when I ask | NotObeying
+left pupil much bigger than the right | Pupils
+eyebrows burned off and black stuff in his nose | FaceBurn
+screams when I press on his hips | PelvisHurt
+femur is snapped | Fracture
+piece of glass in his eye | EyeHurt
+intestines are out | GutsOut
+air sucking in through the hole in his chest | OpenChest
+puked all over himself | Vomiting
+he took his pill pack before I got here | PillsTaken
+shivering and soaked through | Cold
+got a strap on his left arm above the wound | Tourniquet + BleedingStopped
+jammed combat gauze in the groin | Packed
+put the sticker over the hole in his chest | ChestSeal + OpenChest
+stuck a needle in his chest | NeedleChest
+trumpet up the nose | NoseAirway
+rolled him on his side | RecoveryPosition
+wrapped him in the blizzard blanket | Warmed
+took his rifle and grenades off him | Disarmed
+shield taped over his eye | EyeShield + EyeHurt
+got a line in his left arm | IV
+padded and splinted the forearm | Splint + Fracture
+bleeding has quit | BleedingStopped
+vomiting, so I rolled him over | Vomiting RecoveryPosition
+his wife's name is on the card in his wallet | -
+squad leader wants an update in five | -
+no pain in the hips | -
+eyes look fine | -
+never lost consciousness | -
+we need another tourniquet | -
+might need a chest seal if it opens up | -
+weapon is on the truck | -
+he's from Ohio | -
+airway is good | AirwayClear
+second casualty has the arm wound, not him | -
+LZ is hot | -
+not vomiting | -
+he wants water | -
+breathing is fine | - + BreathEasy
+helicopter call sign is Dustoff 23 | -

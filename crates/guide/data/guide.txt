@@ -352,3 +352,17 @@ b. CPR may be attempted during this phase of care if the casualty does not have 
 a. Communicate with the casualty if possible. Encourage, reassure and explain care.
 b. Communicate with medical providers at the next level of care as feasible and relay mechanism of injury, injuries sustained, signs/symptoms, and treatments rendered. Provide additional information as appropriate.
 18. Documentation of Care (same as Tactical Field Care)
+@@Supplement|A1|Triage, first pass: who is dying now|triage many casualties mass casualty MASCAL who do I treat first sort
+1. Conduct first pass triage to provide immediate lifesaving care and identify urgent and nonurgent categories.
+a. Urgent category: Casualties that are dying now and require immediate lifesaving interventions to survive.
+b. Nonurgent category: Casualties that do not need immediate lifesaving interventions but will require medical care.
+@@Supplement|A2|Evacuation categories: urgent, priority, routine|evacuation category triage level what does urgent mean priority routine expectant how fast do they leave precedence who goes first on the helicopter
+2. Conduct second pass triage and sort casualties based upon priority of medical and evacuation needs into three categories: urgent, priority, and routine.
+a. Urgent: High priority casualty with severe or critical life-threatening injury or illness who will only survive with immediate surgery, rapid damage control resuscitation, or advanced medical treatment.
+b. Priority: Medium priority casualty with serious injury or illness who will require surgery or advanced medical treatment at a delayed time (may include limb and eyesight threatening injuries).
+c. Routine: Low priority casualty with minimal injury or illness who will require additional medical treatment, or expectant casualty for whom lifesaving interventions will be minimized.
+@@Supplement|A3-5|Counting, reporting and checking again|casualty count how often recheck the evacuation category altered mental status weapon radio taken away
+2. Establish casualty count by precedence and patient type to determine resource allocation and accountability.
+3. Communicate casualty status and situation reports with leaders and responders to inform tactical, logistical, and medical decision-making processes during TCCC.
+4. Continually reassess and communicate casualty evacuation categories during all TCCC phases of care.
+5. Casualties with an altered mental status, secondary to injury, illness, or mind-altering analgesia, should have weapons and communication equipment disabled or removed.

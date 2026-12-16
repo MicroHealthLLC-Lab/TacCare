@@ -17,8 +17,9 @@ fn open_camera(a: App, video: NodeRef<Video>, ready: RwSignal<bool>) {
         if let Some(v) = video.get() {
             spawn_local(async move {
                 match native::cam_start(&v).await {
-                    Ok(()) => ready.set(true),
-                    Err(_) => a.error.set(Some(NO_CAMERA.into())),
+                    // Closed again before the camera was up: not a fault, but do not leave it running.
+                    Ok(()) => if ready.try_set(true).is_some() { native::cam_stop() },
+                    Err(_) => if ready.try_get_untracked().is_some() { a.error.set(Some(NO_CAMERA.into())) },
                 }
             });
         }
@@ -60,117 +61,194 @@ pub fn Camera() -> impl IntoView {
     }
 }
 
-/// Watch the camera until an ID card, barcode or dog tag is read. Gives back the picture too.
-async fn read_id(video: NodeRef<Video>, ready: RwSignal<bool>, alive: StoredValue<bool>) -> Option<(ident::Found, String)> {
-    let mut best: Option<(ident::Found, String)> = None;
-    let mut tries = 0;
-    while alive.try_get_value() == Some(true) {
-        sleep(350).await;
-        let Some(v) = video.try_get_untracked().flatten().filter(|_| ready.try_get_untracked() == Some(true)) else { continue };
-        let shot = native::cam_shot(&v, 1600, 0.85);
-        let Ok(seen) = call::<Seen>("recognize", json!({"jpeg": shot})).await else { break };
-        if let Some(f) = seen.barcodes.iter().find_map(|b| ident::barcode(b)) {
-            best = Some((f, shot));
-            break;
-        }
-        let lines: Vec<String> = seen.lines.iter().map(|l| l.text.clone()).collect();
-        if let Some(f) = ident::from_text(&lines) {
-            if f.strong {
-                best = Some((f, shot));
-                break;
-            }
-            // Printed text is less certain: watch for a few frames and keep the fullest read.
-            let score = |f: &ident::Found| serde_json::to_value(&f.identity).ok().and_then(|v| v.as_object().map(|o| o.values().filter(|x| !x.is_null()).count())).unwrap_or(0);
-            if best.as_ref().is_none_or(|b| score(&f) > score(&b.0)) {
-                best = Some((f, shot));
-            }
-            tries += 1;
-            if tries >= 4 {
-                break;
-            }
-        }
-    }
-    if best.is_some() {
+type Shot = (Option<ident::Found>, Vec<String>, String);
+
+/// Barcodes first, then the printed text by fixed rules.
+async fn read_shot(shot: String) -> Result<Shot, String> {
+    let seen = call::<Seen>("recognize", json!({"jpeg": shot})).await?;
+    let lines: Vec<String> = seen.lines.into_iter().map(|l| l.text).collect();
+    let found = seen.barcodes.iter().find_map(|b| ident::barcode(b)).or_else(|| ident::from_text(&lines));
+    Ok((found, lines, shot))
+}
+
+/// Takes a picture of a card or tag. A barcode in view is read without pressing anything.
+#[component]
+fn IdCamera(got: Callback<Shot>, #[prop(optional)] short: bool) -> impl IntoView {
+    let a = app();
+    let video = NodeRef::<Video>::new();
+    let frame = NodeRef::<leptos::html::Div>::new();
+    let (ready, light, busy) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
+    let alive = StoredValue::new(true);
+    open_camera(a, video, ready);
+    on_cleanup(move || alive.set_value(false));
+    let grab = move |max: u32| { let (v, f) = (video.try_get_untracked()??, frame.try_get_untracked()??); Some(native::cam_crop(&v, &f, max, 0.9)) };
+    let finish = move |s: Shot| if alive.try_get_value() == Some(true) {
+        alive.set_value(false);
         native::buzz(40);
+        native::cam_stop();
+        got.run(s);
+    };
+    spawn_local(async move {
+        while alive.try_get_value() == Some(true) {
+            sleep(450).await;
+            if ready.try_get_untracked() != Some(true) || busy.try_get_untracked() != Some(false) { continue }
+            let Some(shot) = grab(1400) else { continue };
+            match read_shot(shot).await {
+                Ok(s) if s.0.as_ref().is_some_and(|f| f.strong) => return finish(s),
+                Ok(_) => {}
+                Err(_) => return,
+            }
+        }
+    });
+    let read = move |shot: String| spawn_local(async move {
+        match read_shot(shot).await {
+            Ok(s) => finish(s),
+            Err(e) => { let _ = busy.try_set(false); a.error.set(Some(e)) }
+        }
+    });
+    let shoot = move |_| if let Some(shot) = grab(1800) { native::buzz(30); busy.set(true); read(shot) };
+    let file = move |e: web_sys::Event| {
+        let input: web_sys::HtmlInputElement = event_target(&e);
+        let Some(f) = input.files().and_then(|f| f.get(0)) else { return };
+        busy.set(true);
+        spawn_local(async move {
+            let b = native::file_b64(&f).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+            match native::shrink(&b, &f.type_(), 1800, 0.9).await.ok().and_then(|v| v.as_string()) {
+                Some(shot) => read(shot),
+                None => { let _ = busy.try_set(false); a.error.set(Some("That picture could not be opened.".into())) }
+            }
+        });
+    };
+    view! {
+        <div class="viewer id" class:short=short class:busy=move || busy.get()><video node_ref=video playsinline muted autoplay></video><div class="frame" node_ref=frame aria-hidden="true"></div></div>
+        <p class="lead center" role="status">{move || if busy.get() { "Reading it" } else { "Fit the whole card or tag in the frame, then take the picture." }}</p>
+        <div class="shutter-row">
+            <button class="tool" aria-pressed=move || light.get().to_string() on:click=move |_| { light.update(|l| *l = !*l); spawn_local(native::cam_torch(light.get_untracked())) }>"Light"</button>
+            <button class="shutter" aria-label="Take the picture" disabled=move || !ready.get() || busy.get() on:click=shoot></button>
+            <label class="tool pick-file">"Photos"<input type="file" accept="image/*" aria-label="Use a saved picture" on:change=file/></label>
+        </div>
     }
-    best.filter(|_| alive.try_get_value() == Some(true))
 }
 
 /// The user's own card or dog tags, for the sign-up form. The picture is not kept.
 #[component]
 pub fn ScanMe(done: Callback<Identity>, close: Callback<()>) -> impl IntoView {
     let a = app();
-    let video = NodeRef::<Video>::new();
-    let ready = RwSignal::new(false);
-    let alive = StoredValue::new(true);
-    open_camera(a, video, ready);
-    on_cleanup(move || alive.set_value(false));
-    spawn_local(async move {
-        if let Some((f, _)) = read_id(video, ready, alive).await {
-            done.run(f.identity);
-        }
+    let note = RwSignal::new(String::new());
+    let round = RwSignal::new(0);
+    let got = Callback::new(move |s: Shot| {
+        if let (Some(f), true) = (&s.0, s.0.as_ref().is_some_and(|f| f.strong) || !a.ai_now()) { return done.run(f.identity.clone()) }
+        if !a.ai_now() { note.set("Nothing could be read. Move closer, with more light, and no glare.".into()); return round.update(|r| *r += 1) }
+        note.set("Reading it".into());
+        spawn_local(async move {
+            let r = call::<Option<ai::IdRead>>("ai_id", json!({"jpeg": s.2, "lines": s.1})).await.ok().flatten().map(|r| r.identity).or(s.0.map(|f| f.identity));
+            match r { Some(i) => { done.try_run(i); } None => { let _ = note.try_set("Nothing could be read. Move closer, with more light, and no glare.".into()); let _ = round.try_update(|r| *r += 1); } }
+        });
     });
     view! {
-        <div class="viewer guide short"><video node_ref=video playsinline muted autoplay></video></div>
-        <p class="hint">"Hold your ID card or dog tag inside the frame. The picture is not kept."</p>
+        {move || { round.get(); view! { <IdCamera got=got short=true/> } }}
+        <p class="hint" role="status">{move || note.get()}</p>
+        <p class="hint">"A barcode is read by itself. The picture is not kept."</p>
         <button class="wide plain" on:click=move |_| close.run(())>"Type it instead"</button>
     }
 }
 
-/// One button for cards, barcodes and dog tags. The user never says which.
+/// Puts an identity on a casualty: the one that is open, or a new one.
+fn put_on(a: App, id: Identity, fresh: bool, method: Method) {
+    native::buzz(30);
+    spawn_local(async move {
+        if (fresh || a.cur.get_untracked().is_none()) && !a.start_casualty().await { return }
+        a.record_all(vec![(None, Body::Identity { id })], method, true);
+        a.sheet.set(None);
+    });
+}
+
+/// A picture of a card, barcode or dog tag, then: is this person already here, on the
+/// roster, or new? Nobody says which kind of ID it is.
 #[component]
 pub fn Scan() -> impl IntoView {
     let a = app();
-    let video = NodeRef::<Video>::new();
-    let ready = RwSignal::new(false);
-    let found = RwSignal::new(None::<(ident::Found, String)>);
-    let alive = StoredValue::new(true);
-    open_camera(a, video, ready);
-    on_cleanup(move || alive.set_value(false));
-    let look = move || spawn_local(async move {
-        if let Some(b) = read_id(video, ready, alive).await {
-            let _ = found.try_set(Some(b));
-        }
+    let found = RwSignal::new(None::<(ai::IdRead, String)>);
+    let thinking = RwSignal::new(false);
+    let touched = StoredValue::new(false);
+    let ok = RwSignal::new(false);
+    let got = Callback::new(move |(f, lines, shot): Shot| {
+        let first = f.map(|f| ai::IdRead { identity: f.identity, source: f.source, strong: f.strong, ..Default::default() }).unwrap_or_default();
+        let sure = first.strong;
+        ok.set(false);
+        touched.set_value(false);
+        found.set(Some((first, shot.clone())));
+        // A barcode cannot be read better. Print and stamped metal can.
+        if sure || !a.ai_now() { return }
+        thinking.set(true);
+        spawn_local(async move {
+            let r = call::<Option<ai::IdRead>>("ai_id", json!({"jpeg": shot, "lines": lines})).await;
+            if thinking.try_set(false).is_some() { return }
+            // Not over something the person has typed, or a newer picture.
+            let same = found.try_with_untracked(|f| f.as_ref().is_some_and(|f| f.1 == shot)) == Some(true);
+            match r {
+                Ok(Some(r)) if same && touched.try_get_value() == Some(false) => { native::buzz(20); found.set(Some((r, shot))) }
+                Err(e) if same => a.toast.set(Some(Toast { text: e, ids: vec![], until: now_ms() + 6000, ask_avpu: false })),
+                _ => {}
+            }
+        });
     });
-    look();
-    let matches = move |i: &Identity| -> (Vec<Person>, bool) {
-        a.rosters.with_untracked(|r| {
-            let all = r.iter().flat_map(|r| &r.people);
-            if let Some(d) = &i.dod_id {
-                let exact: Vec<Person> = all.clone().filter(|p| p.identity.dod_id.as_ref() == Some(d)).cloned().collect();
-                if !exact.is_empty() {
-                    return (exact, true);
-                }
-            }
-            let Some(l) = &i.last else { return (vec![], false) };
-            (all.filter(|p| p.identity.last.as_ref() == Some(l) && i.last4.as_ref().is_none_or(|x| p.identity.last4.as_ref().is_none_or(|y| x == y))).take(6).cloned().collect(), false)
-        })
+    let who = Memo::new(move |_| found.with(|f| f.as_ref().map(|f| f.0.identity.clone()).unwrap_or_default()));
+    let here = Memo::new(move |_| { let v = crate::find::cards(a); let only: Vec<Card> = v.iter().map(|x| x.1.clone()).collect(); taccare_core::find::matches(&only, &who.get()).into_iter().map(|(i, s, w)| (v[i].0.clone(), v[i].1.clone(), s, w)).collect::<Vec<_>>() });
+    let roster = Memo::new(move |_| { let id = who.get(); let mut v: Vec<(taccare_core::find::Same, String, Person)> = a.rosters.with(|r| r.iter().flat_map(|r| &r.people).filter_map(|p| taccare_core::find::same(&p.identity, &id).map(|(s, w)| (s, w, p.clone()))).collect()); v.sort_by_key(|x| x.0); v.truncate(6); v });
+    let field = move |label: &'static str, key: &'static str, get: fn(&Identity) -> Option<String>, put: fn(&mut Identity, Option<String>), digits: bool| view! {
+        <label class="field" class:unsure=move || found.with(|f| f.as_ref().is_some_and(|f| f.0.check.iter().any(|c| c == key)))>
+            <span>{label}{move || found.with(|f| f.as_ref().is_some_and(|f| f.0.check.iter().any(|c| c == key))).then(|| view! { <em>"Check this"</em> })}</span>
+            <input type="text" autocomplete="off" inputmode=if digits { "numeric" } else { "text" } prop:value=move || get(&who.get()).unwrap_or_default() on:change=move |e| {
+                let v = event_target_value(&e).trim().to_uppercase();
+                touched.set_value(true);
+                found.update(|f| if let Some(f) = f { put(&mut f.0.identity, (!v.is_empty()).then_some(v)); f.0.check.retain(|c| c != key) });
+            }/>
+        </label>
     };
+    // What goes on the card. Blood type and allergies only with a person's word for them.
+    let use_it = move || { let mut i = who.get_untracked(); if !ok.get_untracked() { i.blood = None; i.allergies = None } i };
     view! {
-        {move || match found.get() {
-            None => view! {
-                <div class="viewer guide"><video node_ref=video playsinline muted autoplay></video></div>
-                <p class="lead">"Hold the card or tag inside the frame. The back barcode reads fastest."</p>
-            }.into_any(),
-            Some((f, shot)) => {
-                native::cam_stop();
-                let (m, exact) = matches(&f.identity);
-                let id = f.identity.clone();
-                let rows: Vec<(&'static str, String)> = [("Last name", id.last.clone()), ("First name", id.first.clone()), ("MI", id.mi.clone()), ("DoD ID number", id.dod_id.clone()), ("Last 4", id.last4.clone()), ("Sex", id.sex.clone()), ("Service", id.service.clone())].into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
-                let careful: Vec<(&'static str, String)> = [("Blood type", id.blood.clone()), ("Allergies", id.allergies.clone())].into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
-                let ok = RwSignal::new(false);
-                let has = !careful.is_empty();
+        {move || found.with(Option::is_none).then(|| view! { <IdCamera got=got/> })}
+        {move || found.with(Option::is_some).then(|| view! {
+            <img class="crop id" src=move || found.with(|f| f.as_ref().map(|f| format!("data:image/jpeg;base64,{}", f.1)).unwrap_or_default()) alt="The card or tag in the picture"/>
+            <p class="reading" role="status" class:on=move || thinking.get()>{move || if thinking.get() { "The AI is reading it too".to_string() } else if who.with(Identity::is_empty) { "Nothing could be read. Type it here, or take another picture: closer, more light, no glare.".into() } else { format!("Read from: {}", found.with(|f| f.as_ref().map(|f| f.0.source.clone()).unwrap_or_default())) }}</p>
+            {move || { let h = here.get(); (!h.is_empty()).then(|| { let sure = h.iter().filter(|x| x.2 == taccare_core::find::Same::Yes).count(); view! {
+                <h3>{if sure > 1 { format!("{sure} records for this person") } else if sure == 1 { "Already on this phone".into() } else { "May already be on this phone".into() }}</h3>
+                <div class="records">{h.into_iter().take(8).map(|(id, c, _, w)| view! { <crate::find::RecordRow id=id c=c why=Some(w)/> }).collect_view()}</div>
+            } }) }}
+            {move || { let r = roster.get(); (!r.is_empty()).then(|| view! {
+                <h3>"On your roster"<small>"Brings the unit, blood type and allergies with it"</small></h3>
+                <div class="people">{r.into_iter().map(|(_, w, p)| { let i = p.identity.clone(); view! { <button class="person" on:click=move |_| { let named = a.card.with_untracked(|c| !c.identity.is_empty() && taccare_core::find::same(&c.identity, &i).is_none()); put_on(a, i.clone(), named, Method::Scan) }><b>{p.identity.display().unwrap_or_default()}</b><small>{[Some(w), p.identity.unit.clone()].into_iter().flatten().collect::<Vec<_>>().join(", ")}</small></button> } }).collect_view()}</div>
+            }) }}
+            <h3>"What it says"</h3>
+            <div class="pair">
+                {field("Last name", "last", |i| i.last.clone(), |i, v| i.last = v, false)}
+                {field("First name", "first", |i| i.first.clone(), |i, v| i.first = v, false)}
+                <div class="span2">{field("DoD ID number", "dod_id", |i| i.dod_id.clone(), |i, v| i.dod_id = v.map(|v| v.chars().filter(char::is_ascii_digit).collect::<String>()).filter(|v| !v.is_empty()), true)}</div>
+                {field("Last 4", "last4", |i| i.last4.clone(), |i, v| i.last4 = v.map(|v| v.chars().filter(char::is_ascii_digit).take(4).collect::<String>()).filter(|v| v.len() == 4), true)}
+                {field("Rank", "rank", |i| i.rank.clone(), |i, v| i.rank = v, false)}
+            </div>
+            {move || { let i = who.get(); let more: Vec<String> = [i.mi.map(|m| format!("MI {m}")), i.service, i.sex.map(|s| if s == "M" { "Male".into() } else { "Female".to_string() }), i.unit].into_iter().flatten().collect(); (!more.is_empty()).then(|| view! { <p class="hint">{more.join(", ")}</p> }) }}
+            {move || { let i = who.get(); let v: Vec<String> = [i.blood.map(|b| format!("blood type {b}")), i.allergies.map(|a| format!("allergies: {a}"))].into_iter().flatten().collect(); (!v.is_empty()).then(|| { let t = v.join(", "); mark(format!("The picture says {t}"), move || if ok.get() { "on" } else { "" }, move || ok.update(|o| *o = !*o)) }) }}
+            {move || {
+                let i = who.get();
+                let none = i.is_empty();
+                // The open casualty: nobody yet, this person, or someone else.
+                let (label, named) = a.card.with(|c| (c.label(), !c.identity.is_empty()));
+                let open = a.cur.get().is_some();
+                let same = open && named && a.card.with(|c| taccare_core::find::same(&c.identity, &i).is_some());
+                let known = here.with(|h| h.iter().any(|x| x.2 == taccare_core::find::Same::Yes));
+                let put = move |fresh: bool| move |_| put_on(a, use_it(), fresh, Method::Scan);
                 view! {
-                    <img class="crop" src=format!("data:image/jpeg;base64,{shot}") alt="The card or tag that was scanned"/>
-                    {(!m.is_empty()).then(|| view! { <h3>{if exact { "On your roster" } else { "Possible roster matches" }}</h3><div class="people">{m.into_iter().map(|p| view! { <crate::people::PersonRow p=p go=Callback::new(move |p: Person| crate::people::attach(a, &p, Method::Scan))/> }).collect_view()}</div> })}
-                    <h3>{format!("Read from: {}", f.source)}</h3>
-                    <dl class="read">{rows.into_iter().chain(careful.clone()).map(|(k, v)| view! { <div><dt>{k}</dt><dd>{v}</dd></div> }).collect_view()}</dl>
-                    {has.then(|| mark("Blood type matches the picture", move || if ok.get() { "on" } else { "" }, move || ok.update(|o| *o = !*o)))}
-                    <button class="confirm" on:click=move |_| { let mut id = id.clone(); if !ok.get_untracked() { id.blood = None; id.allergies = None; } a.record_all(vec![(None, Body::Identity { id })], Method::Scan, true); a.sheet.set(None) }>"Use these"</button>
-                    <button class="wide plain" on:click=move |_| { ready.set(false); found.set(None); look() }>"Scan again"</button>
-                }.into_any()
-            }
-        }}
+                    {(open && (!named || same)).then(|| view! { <button class="confirm" disabled=none on:click=put(false)>{if same { format!("Add to {label}") } else { format!("Put this name on {label}") }}</button> })}
+                    {(!open || named && !same).then(|| view! { <button class=if known { "wide" } else { "confirm" } disabled=none on:click=put(true)>"Start a casualty with this name"</button> })}
+                    {(open && !named).then(|| view! { <button class="wide plain" disabled=none on:click=put(true)>"Start a new casualty instead"</button> })}
+                    {(open && named && !same).then(|| view! { <p class="hint">{format!("{label} has a different name. To change it, open {label} and tap the name.")}</p> })}
+                }
+            }}
+            <button class="wide plain" on:click=move |_| { thinking.set(false); found.set(None) }>"Take another picture"</button>
+        })}
     }
 }
 

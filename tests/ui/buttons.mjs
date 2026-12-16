@@ -10,6 +10,9 @@ const SCREENS = {
   "setup, unit parts": async p => { await btn(p, /^Unit:/).tap(); await p.locator(".find input").fill("ranger"); await p.getByRole("option").first().tap(); },
   home: async p => setup(p), menu: async p => { await setup(p); await btn(p, "Menu").tap(); },
 };
+const TAG = new URL("../device/fixtures/dogtag.jpg", import.meta.url).pathname;
+const say = async (p, t) => { await btn(p, "Talk", true).tap(); await p.getByLabel("Type what happened").fill(t); await btn(p, "Add", true).tap(); };
+const hurt = async p => { await card(p); await say(p, "gunshot wound left chest"); await p.locator(".to-do").waitFor(); };
 const card = async p => { await setup(p); await btn(p, "Start a casualty").tap(); };
 Object.assign(SCREENS, {
   "card, front": card, "card, back": async p => { await card(p); await btn(p, "Treatments").tap(); }, body: async p => { await card(p); await btn(p, "Body", true).tap(); }, talk: async p => { await card(p); await btn(p, "Talk", true).tap(); },
@@ -19,7 +22,10 @@ Object.assign(SCREENS, {
   ranks: async p => { await card(p); await btn(p, /Add identity/).tap(); await btn(p, /^Rank:/).tap(); },
   "menu with a casualty": async p => { await card(p); await btn(p, "Menu").tap(); }, handoff: async p => { await card(p); await btn(p, "Menu").tap(); await btn(p, /^Hand off/).tap(); },
   roster: async p => { await setup(p); await btn(p, /^Unit roster/).tap(); },
-  ...Object.fromEntries(["Sync", "Storage", "Display", "Security", "You", "About"].map(t => [`settings, ${t}`, async p => { await setup(p); await btn(p, "Menu").tap(); await btn(p, /^Settings/).tap(); await btn(p, t, true).tap(); }])),
+  ...Object.fromEntries(["Sync", "Storage", "Display", "Security", "AI", "You", "About"].map(t => [`settings, ${t}`, async p => { await setup(p); await btn(p, "Menu").tap(); await btn(p, /^Settings/).tap(); await btn(p, t, true).tap(); }])),
+  next: async p => { await hurt(p); await p.locator(".to-do").tap(); }, "next, read by the AI": async p => { await hurt(p); await say(p, "wrist pulse is thready and I cranked a strap on the leg"); await btn(p, "Confirm all").tap(); await p.waitForTimeout(6500); await p.locator(".to-do").tap(); await p.locator(".offer").first().waitFor(); },
+  find: async p => { await hurt(p); await btn(p, "New casualty").tap(); await btn(p, "Find a record").tap(); await p.locator(".record").nth(1).waitFor(); },
+  scan: async p => { await card(p); await btn(p, /Add identity/).tap(); await btn(p, "Scan", true).tap(); await p.locator(".frame").waitFor(); }, "scan, read": async p => { await card(p); await btn(p, /Add identity/).tap(); await btn(p, "Scan", true).tap(); await p.getByLabel("Use a saved picture").setInputFiles(TAG); await p.locator(".field.unsure").waitFor(); },
   medicine: async p => { await card(p); await btn(p, "Treatments").tap(); await btn(p, /Add analgesic/i).tap(); }, vitals: async p => { await card(p); await btn(p, "Vitals", true).first().tap(); },
 });
 // Pressing the choice already made may change nothing; these open the system's own screen.
@@ -29,7 +35,7 @@ const only = process.argv[2];
 const todo = Object.entries(SCREENS).filter(([n]) => !only || n.includes(only));
 await Promise.all(Array.from({ length: 6 }, async () => { for (let next; (next = todo.shift());) await screen(...next); }));
 async function screen(name, go) {
-  const fresh = async () => { const p = await open(b, url, 390, 844); p.setDefaultTimeout(5000); await p.evaluate(() => { window.__calls = 0; for (const k of ["open", "print"]) window[k] = () => window.__calls++; HTMLInputElement.prototype.click = () => window.__calls++; }); await go(p); await p.waitForTimeout(350); return p; };
+  const fresh = async () => { const p = await open(b, url + (/AI|scan/.test(name) ? "?ai" : ""), 390, 844); p.setDefaultTimeout(9000); await p.evaluate(() => { window.__calls = 0; for (const k of ["open", "print"]) window[k] = () => window.__calls++; HTMLInputElement.prototype.click = () => window.__calls++; }); await go(p); await p.waitForTimeout(350); return p; };
   let p; try { p = await fresh(); } catch (e) { bad.push(`${name}: could not open it: ${e.message.split("\n")[0]}`); return; }
   const top = () => p.locator(".picker").count().then(async n => n ? ".picker button" : await p.locator(".sheet").count() ? ".sheet button" : ".root button");
   const sel = await top(); const n = await p.locator(sel).count(); let dirty = false; const seen = new Set();

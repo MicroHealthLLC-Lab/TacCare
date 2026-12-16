@@ -70,9 +70,33 @@ pub fn parse(answer: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// What a photo finding means for the card, once a person has agreed with it. `need` is set
+/// when the picture did not show which side.
+pub fn to_card(text: &str) -> Vec<crate::ai::Offer> {
+    let t = text.to_lowercase().replace("possible ", "").replace(", side not clear", "").replace(" visible", "").replace(" written on it", "");
+    // "Airway device" does not say which one.
+    if t.starts_with("airway device") {
+        return vec![];
+    }
+    crate::voice::parse(&t).items.into_iter().map(|i| crate::ai::Offer { body: i.body, words: text.into(), need: i.need, hhmm: i.hhmm }).collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{parse, to_card};
+    #[test]
+    fn a_confirmed_finding_lands_on_the_body() {
+        use crate::{body::*, voice::Need, Body, Proc, TqAction};
+        let f = |s: &str| to_card(s).into_iter().map(|o| (o.body, o.need)).rfind(|o| !matches!(o.0, Body::Mechanism { .. }));
+        assert!(matches!(f("Possible gunshot wound, right thigh"), Some((Body::Wound { region: Region::RThigh, .. }, None))));
+        assert!(matches!(f("Possible burn, forearm, side not clear"), Some((Body::Burn { .. }, Some(Need::Side)))));
+        assert!(matches!(f("Tourniquet visible, right leg, 1432 written on it"), Some((Body::Tq { limb: Limb::RLeg, action: TqAction::Applied, .. }, None))));
+        assert!(matches!(f("Tourniquet visible, arm, side not clear"), Some((Body::Tq { .. }, Some(Need::Side)))));
+        assert!(matches!(f("Chest seal visible"), Some((Body::Proc { proc: Proc::ChestSeal, .. }, _))));
+        assert!(matches!(f("Possible amputation, left lower leg"), Some((Body::Wound { region: Region::LLowerLeg, .. }, None))));
+        assert!(f("Airway device visible").is_none());
+        for t in ["Dressing visible", "Possible wound, abdomen", "Possible laceration, neck", "Possible puncture wound, back", "Possible abrasion, left hand"] { eprintln!("{t}: {:?}", f(t)); }
+    }
     #[test]
     fn only_listed_words_become_suggestions() {
         let a = "```json\n{\"person\":true,\"wounds\":[{\"type\":\"gunshot\",\"region\":\"thigh\",\"side\":\"right\"},{\"type\":\"burn\",\"region\":\"forearm\",\"side\":\"unknown\"},{\"type\":\"fatal hemorrhage\",\"region\":\"soul\",\"side\":\"left\"},{\"type\":\"laceration\",\"region\":\"neck\",\"side\":\"left\"}],\"tourniquets\":[{\"limb\":\"leg\",\"side\":\"right\",\"time_written\":\"14:32\"},{\"limb\":\"arm\",\"side\":\"unknown\",\"time_written\":\"9999\"}],\"dressing\":true,\"chest_seal\":false}\n```";

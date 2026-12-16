@@ -1,5 +1,6 @@
 """Cuts the TCCC Guidelines (pdftotext -layout) into passages for Chat.
 python3 -I scripts/cut-guide.py text.txt > crates/guide/data/guide.txt
+The three passages of Supplement A (Triage in TCCC) at the end of guide.txt were added by hand from books.allogy.com, word for word.
 Only chooses where to cut. Every word of the guidelines between the first and last heading is kept, in order, and checked."""
 import re, sys
 raw = open(sys.argv[1], encoding="utf-8").read().replace("\f", "\n")

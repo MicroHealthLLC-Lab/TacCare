@@ -1,9 +1,11 @@
+mod advise;
 mod app;
 mod backend;
 mod body_view;
 mod chat;
 mod card_view;
 mod figure;
+mod find;
 mod gate;
 mod lens;
 mod native;
@@ -32,6 +34,7 @@ pub fn icon(name: &'static str) -> impl IntoView {
         "plus" => "M12 5v14M5 12h14",
         "close" => "M6 6l12 12M18 6L6 18",
         "fire" => "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+        "next" => "M5 4.500h10M5 4.500v15M15 4.500l-2.500 3.500 2.500 3.500H5",
         "scan" => "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10",
         "flip" => "M4 8h13l-3-3M20 16H7l3 3",
         "lock" => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
@@ -101,8 +104,9 @@ fn Root() -> impl IntoView {
         leptos::task::spawn_local(native::keep_awake(on));
     });
     lens::listen_findings(a);
+    advise::reader(a);
     view! {
-        <div class="root" class:lefty=move || a.prefs.with(|p| p.lefty) on:pointerdown=move |_| a.last_touch.set_value(now_ms())>
+        <div class="root" class:lefty=move || a.prefs.with(|p| p.lefty) on:pointerdown=move |_| a.last_touch.set_value(now_ms()) on:keydown=move |_| a.last_touch.set_value(now_ms())>
             {move || match (a.gate.get(), a.fire.get()) {
                 (Gate::Loading, _) => view! { <div class="blank"></div> }.into_any(),
                 (Gate::Setup, _) => view! { <gate::Setup/> }.into_any(),
@@ -127,6 +131,7 @@ fn Shell() -> impl IntoView {
             <p class="cui">"CUI when filled in"</p>
             <Strip/>
             <Band/>
+            <advise::NextLine/>
         </header>
         <div class="stage">
             <aside class="pane-list"><People/></aside>
@@ -172,14 +177,17 @@ fn Empty() -> impl IntoView {
             </button>
             {move || (!a.prefs.with(|p| p.bio) && a.bio_state() != "no" && !a.bio_state().is_empty()).then(|| view! { <gate::BioSwitch/> })}
             <div class="list">
+                {move || (!a.recs.with(Vec::is_empty)).then(|| view! { <button on:click=move |_| a.sheet.set(Some(Sheet::Find(String::new())))>{icon("search")}<span>"Find a record"<small>"Everyone on this phone, open or closed"</small></span></button> })}
+                <button on:click=move |_| a.sheet.set(Some(Sheet::Scan))>{icon("scan")}<span>"Scan an ID card or dog tag"<small>"Starts a casualty, or finds the one already here"</small></span></button>
                 <button on:click=move |_| a.sheet.set(Some(Sheet::Receive))>{icon("receive")}<span>"Receive a casualty"<small>"From another phone"</small></span></button>
                 <button on:click=move |_| a.sheet.set(Some(Sheet::Roster))>{icon("people")}<span>"Unit roster"<small>{move || { let n: usize = a.rosters.with(|r| r.iter().map(|r| r.people.len()).sum()); if n == 0 { "None loaded. With one, a name is one tap.".to_string() } else { format!("{n} people loaded") } }}</small></span></button>
+                {move || a.models.with(|m| m.vision_supported && !m.vision).then(|| view! { <button on:click=move |_| { a.tab.set("ai"); a.sheet.set(Some(Sheet::Settings)) }>{icon("plus")}<span>"Add the AI"<small>"Reads ID cards, notes and photos, all on this phone. A 2.5 GB download."</small></span></button> })}
             </div>
         </div>
     }
 }
 
-fn tint(n: u32) -> String {
+pub fn tint(n: u32) -> String {
     format!("tint{}", (n.max(1) - 1) % 6)
 }
 
@@ -197,6 +205,7 @@ fn Strip() -> impl IntoView {
                     }).collect_view()
                 }}
             </div>
+            {move || (a.recs.with(Vec::len) > 1).then(|| view! { <button class="tool" aria-label="Find a record" on:click=move |_| a.sheet.set(Some(Sheet::Find(String::new())))>{icon("search")}</button> })}
             <button class="tool" aria-label="New casualty" on:click=move |_| a.next_casualty()>{icon("plus")}</button>
             <button class="tool" aria-label="Under fire screen" on:click=move |_| { a.sheet.set(None); a.fire.set(true); }>{icon("fire")}</button>
             <button class="tool" aria-label="Menu" on:click=move |_| a.sheet.set(Some(Sheet::Menu))>{icon("menu")}</button>

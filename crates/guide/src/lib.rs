@@ -22,6 +22,11 @@ pub struct Passage {
     pub text: &'static str,
 }
 impl Passage {
+    /// Its line in the table of contents the AI chooses from.
+    pub fn contents(&self) -> String {
+        let w: Vec<&str> = self.words.split(',').next().map(|w| w.split_whitespace().take(12).collect()).unwrap_or_default();
+        if w.is_empty() { self.title.into() } else { format!("{} ({})", self.title, w.join(" ")) }
+    }
     pub fn cite(&self) -> String {
         format!("{} {}", self.phase, self.section)
     }
@@ -42,6 +47,10 @@ pub fn passages() -> &'static [Passage] {
 /// The passage a step of the walk points at: "Field Care 6a" gives every passage under 6a.
 pub fn cited(cite: &str) -> Vec<&'static Passage> {
     let Some((phase, sec)) = cite.rsplit_once(' ') else { return vec![] };
+    // Supplement A, Triage in TCCC: "Supplement A2".
+    if phase == "Supplement" {
+        return passages().iter().filter(|p| p.phase == phase && p.section.starts_with(sec)).collect();
+    }
     let want = |p: &&Passage| p.phase.ends_with(phase) || phase == "Under Fire" && p.phase == "Care Under Fire";
     let (num, letter) = (sec.trim_end_matches(char::is_alphabetic), sec.chars().last().filter(|c| c.is_alphabetic()));
     let fits = |p: &&Passage| {
@@ -56,6 +65,23 @@ pub fn cited(cite: &str) -> Vec<&'static Passage> {
         n >= fs.0 && n <= ts.0 && (letter.is_none() || (n > fs.0 || fs.1.is_none() || fs.1 <= at.1) && (n < ts.0 || ts.1.is_none() || at.1 <= ts.1))
     };
     passages().iter().filter(want).filter(fits).collect()
+}
+
+/// Search and the AI together. `picked` are places in `passages()`, best first.
+/// True: both name the first one, and that is the answer. False: one of these, and the person
+/// says which. Nothing the AI finds alone is ever put forward as the answer.
+pub fn settle(f: &Found, picked: &[usize]) -> (bool, Vec<&'static Passage>) {
+    let ai: Vec<&'static Passage> = picked.iter().filter_map(|i| passages().get(*i)).take(3).collect();
+    let found: Vec<&'static Passage> = if f.verdict() == Verdict::Answer { f.hits.iter().take(3).map(|h| h.passage).collect() } else { vec![] };
+    let same = |a: &&'static Passage, b: &&'static Passage| std::ptr::eq(*a, *b);
+    let sure = matches!((ai.first(), found.first()), (Some(a), Some(b)) if same(a, b));
+    let mut v: Vec<&'static Passage> = vec![];
+    for p in [ai.first(), found.first(), ai.get(1), found.get(1), ai.get(2), found.get(2)].into_iter().flatten() {
+        if v.len() < 3 && !v.iter().any(|x| same(x, p)) {
+            v.push(*p);
+        }
+    }
+    (sure, v)
 }
 
 /// The pieces of one passage that get their own vector.
@@ -201,7 +227,7 @@ pub fn search(q: &str) -> Found {
     let mut hits: Vec<Hit> = passages().iter().enumerate().map(|(i, p)| Hit { passage: p, score: d[i] + 0.18 * cover(i) - if moving || !(p.phase.starts_with("Evac") && p.text.contains("same as Tactical")) { 0.0 } else { 0.08 } }).collect();
     hits.sort_by(|a, b| b.score.total_cmp(&a.score));
     let top = passages().iter().position(|p| std::ptr::eq(p, hits[0].passage)).unwrap_or(0);
-    hits.truncate(5);
+    hits.truncate(12);
     Found { dose, closeness: d[top], coverage: cover(top), unknown: asked.into_iter().filter(|w| !l.has.contains_key(&w.0)).map(|w| w.1).collect(), hits }
 }
 
@@ -259,7 +285,7 @@ impl Found {
 pub fn lead(q: &str, p: &Passage) -> String {
     let v = embed::question(q);
     let want: HashSet<String> = words(q).into_iter().filter(|w| !lex().plain.contains(w)).collect();
-    let lines: Vec<&str> = p.text.lines().collect();
+    let lines = lines(p);
     let mut best = (f32::MIN, None);
     for (i, l) in lines.iter().enumerate().filter(|(_, l)| l.split_whitespace().count() > 3 && !l.contains("(same as") && !(l.ends_with(':') && l.split_whitespace().count() < 7)) {
         let d: f32 = embed::passage(&format!("{}: {l}", p.title)).iter().zip(&v).map(|(a, b)| a * b).sum();
@@ -270,6 +296,18 @@ pub fn lead(q: &str, p: &Passage) -> String {
         }
     }
     let Some(i) = best.1 else { return p.text.to_string() };
+    around(p, i)
+}
+
+/// The lines of a passage, as `around` counts them.
+pub fn lines(p: &Passage) -> Vec<&'static str> {
+    p.text.lines().collect()
+}
+
+/// One line with what it cannot be read without: its whole list, the line the list hangs on
+/// and the condition above it.
+pub fn around(p: &Passage, i: usize) -> String {
+    let lines = lines(p);
     let item = |l: &str| l.starts_with(['−', '§', '•']) || matches!(l.trim(), "or" | "OR" | "AND" | "and");
     let (mut a, mut b) = (i, i);
     if item(lines[i]) {

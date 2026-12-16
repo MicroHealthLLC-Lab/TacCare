@@ -5,7 +5,7 @@ export const { chromium, _android: android } = require("playwright");
 const DIST = path.resolve(import.meta.dirname, "../../dist");
 const T = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".woff2": "font/woff2" };
 export async function serve() {
-  const s = http.createServer((q, r) => { const p = path.join(DIST, q.url === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0])); if (!p.startsWith(DIST) || !fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": T[path.extname(p)] || "application/octet-stream" }); fs.createReadStream(p).pipe(r); });
+  const s = http.createServer((q, r) => { const p = path.join(DIST, q.url.split("?")[0] === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0])); if (!p.startsWith(DIST) || !fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": T[path.extname(p)] || "application/octet-stream" }); fs.createReadStream(p).pipe(r); });
   await new Promise(ok => s.listen(0, "127.0.0.1", ok)); return [s, `http://127.0.0.1:${s.address().port}/`];
 }
 export async function launch() { return chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }); }

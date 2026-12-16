@@ -1,5 +1,6 @@
 //! Questions about the casualties on this phone. Times, doses and totals are worked out here
 //! from the record, never by a language model.
+use crate::advice;
 use crate::card::Card;
 use crate::handoff;
 use crate::model::*;
@@ -118,17 +119,66 @@ pub fn record(q: &str, c: &Card, now: Ms, offset: Option<i32>) -> Option<String>
     None
 }
 
+/// What a question about the care of this casualty is after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Care {
+    /// How are they doing, is it getting worse.
+    How,
+    /// What to do next, what was missed.
+    Next,
+    /// Which evacuation category, and why.
+    Evac,
+}
+
+/// "What do I do next?" and the like: answered from the card and the written rules.
+pub fn care(q: &str) -> Option<Care> {
+    let t = Q(format!(" {} ", q.to_lowercase().replace('\u{2019}', "'").replace("he's", "he is").replace("she's", "she is").replace("they're", "they are").replace("what's", "what is").replace("how's", "how is").split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")));
+    let this = |t: &Q| !t.any(&["if", "when", "everyone", "everybody", "all casualties", "nine line", "9 line", "report", "mean", "means", "definition"]);
+    if t.any(&["what do i do next", "what do i do now", "what should i do next", "what should i do now", "what next", "what is next", "what now", "next step", "next steps", "what else should i do", "what else do i do", "what else can i do", "what am i missing", "am i missing", "did i miss", "did i forget", "what did i miss", "what have i missed", "what did i forget", "what else does he need", "what else does she need", "what else do they need", "what does he need", "what does she need", "what do they need", "what would you do", "what do you recommend", "any suggestions", "any recommendations", "anything else i should do"]) {
+        return Some(Care::Next);
+    }
+    if t.any(&["evac", "evacuate", "evacuated", "evacuation", "category", "triage", "medevac", "casevac", "precedence", "priority", "urgent"]) && t.any(&["should", "what category", "which category", "does he need", "does she need", "do they need", "is he", "is she", "are they", "is this", "recommend", "suggest", "how fast", "how soon", "how urgent", "what precedence", "what priority", "his category right", "still right"]) && this(&t) && t.any(&["he", "she", "they", "him", "her", "them", "his", "their", "this", "patient", "casualty", "i", "category", "precedence"]) {
+        return Some(Care::Evac);
+    }
+    if t.any(&["getting worse", "getting better", "worse", "any better", "improving", "deteriorating", "going downhill", "trending", "stable", "how is he doing", "how is she doing", "how are they doing", "how is he", "how is she", "how are they", "how is the patient", "how is the casualty", "how does he look", "how is he looking", "going to make it", "in shock", "assess him", "assess her", "assess them", "assess the patient", "assess this patient", "assess the casualty", "analyze", "analyse"]) && t.any(&["he", "she", "they", "him", "her", "them", "patient", "casualty", "it", "this"]) && !t.any(&["if", "when", "how do", "how can", "what is shock", "signs of"]) {
+        return Some(Care::How);
+    }
+    None
+}
+
+/// The answer in words. The first lines are what is read aloud.
+pub fn cared(k: Care, c: &Card, role: &str, now: Ms) -> String {
+    match k {
+        Care::How => advice::assess(c, role, now),
+        Care::Evac => match advice::category(c) {
+            Ok(k) => {
+                let set = match c.evac { Some(e) if e == k.value => "It is already set to that.".to_string(), Some(e) => format!("It is now set to {}.", e.label()), None => "No category is set yet.".into() };
+                format!("The card points to {}: {}.\n{set}\nUrgent: within 2 hours. Priority: 4. Routine: 24.", k.value.label(), k.why.join("; "))
+            }
+            Err(m) => format!("Not enough is recorded to suggest a category. Missing: {}.", m.join(", ")),
+        },
+        Care::Next => {
+            let n = advice::next(c, role, now);
+            if n.is_empty() {
+                let todo: Vec<String> = Step::ALL.into_iter().filter(|s| c.step_state(*s) == 0).map(|s| s.label().to_string()).collect();
+                return if todo.is_empty() { "Nothing on the card calls for a next step. Keep checking the casualty.".into() } else { format!("Nothing on the card calls for a step right now.\nNothing recorded yet for: {}.", todo.join(", ")) };
+            }
+            let mut out: Vec<String> = n.iter().take(5).enumerate().map(|(i, a)| format!("{}. {}. {}", i + 1, a.title.trim_end_matches('.'), a.why)).collect();
+            out.extend(advice::cautions(c));
+            out.join("\n")
+        }
+    }
+}
+
 /// Questions about everyone on this phone.
 pub fn everyone(q: &str, cards: &[Card]) -> Option<String> {
     let t = Q(format!(" {} ", q.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")));
-    if !t.any(&["everyone", "everybody", "all casualties", "all patients", "all my casualties", "all my patients", "how many casualties", "how many patients", "most urgent", "the others", "other casualties", "other patients", "list casualties", "list patients", "each casualty", "each patient"]) {
+    if !t.any(&["everyone", "everybody", "all casualties", "all patients", "all my casualties", "all my patients", "how many casualties", "how many patients", "most urgent", "who goes first", "who should go first", "who is worst", "who is the worst", "the others", "other casualties", "other patients", "list casualties", "list patients", "each casualty", "each patient"]) {
         return None;
     }
-    let mut open: Vec<&Card> = cards.iter().filter(|c| !c.closed).collect();
-    let rank = |c: &Card| match c.evac { Some(Evac::Urgent | Evac::UrgentSurgical) => 0, Some(Evac::Priority) => 1, None => 2, Some(_) => 3 };
-    open.sort_by_key(|c| (rank(c), c.number));
-    let rows: Vec<String> = open.iter().map(|c| format!("{} {}: {}. Injuries: {}", c.label(), c.identity.display().unwrap_or_else(|| "unidentified".into()), c.evac.map_or("no evacuation category".into(), |e| e.label().to_string()), handoff::mist(c, None)[1].1)).collect();
-    Some(format!("{} open, by evacuation category.\n{}", open.len(), rows.join("\n")))
+    let first = advice::order(cards);
+    let rows: Vec<String> = first.iter().map(|(i, e, new)| { let c = &cards[*i]; format!("{} {}: {}. Injuries: {}", c.label(), c.identity.display().unwrap_or_else(|| "unidentified".into()), match e { None => "no evacuation category".to_string(), Some(e) if *new => format!("{}, suggested", e.label()), Some(e) => e.label().to_string() }, handoff::mist(c, None)[1].1) }).collect();
+    Some(format!("{} open, who goes first at the top.\n{}", first.len(), rows.join("\n")))
 }
 
 /// Every number in an answer must be in what the model was given. Otherwise it made one up.

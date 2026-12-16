@@ -291,8 +291,7 @@ pub fn TalkView() -> impl IntoView {
             }}
             {move || (!waiting(a).is_empty()).then(|| view! {
                 <button class="confirm" on:click=move |_| {
-                    let ev = waiting(a).into_iter().filter_map(|e| a.event(now_ms(), Method::Tap, true, Body::Confirm { target: e.id })).collect();
-                    a.push(ev); native::buzz(40); a.toast.set(None); a.heard_text.set(String::new());
+                    crate::advise::confirm(a, waiting(a)); native::buzz(40); a.toast.set(None); a.heard_text.set(String::new());
                 }>"Confirm all"</button>
             })}
             <form class="typed" on:submit=move |e| { e.prevent_default(); let t = typed.get_untracked(); if t.trim().is_empty() { native::buzz(60); empty.set(true); let _ = document().query_selector(".talk .typed input").ok().flatten().map(|i| i.unchecked_into::<web_sys::HtmlElement>().focus()); } else { apply(a, &t); typed.set(String::new()); } }>

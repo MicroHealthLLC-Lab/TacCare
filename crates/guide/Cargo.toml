@@ -9,3 +9,5 @@ unicode-normalization = "0.1"
 
 [dev-dependencies]
 safetensors = "0.6"
+taccare-core = { path = "../core" }
+serde_json = "1"

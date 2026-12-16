@@ -18,6 +18,8 @@ pub struct Prefs {
     pub limit_mb: u32,
     pub radio_silent: bool,
     pub wifi_only: bool,
+    /// Use the AI on this phone, once it is downloaded.
+    pub ai: bool,
     pub photo_ai: bool,
     /// Biometrics off until the next PIN.
     pub capture_risk: bool,
@@ -32,7 +34,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { theme: "auto".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true, speak: true, listen: "button".into() }
+        Prefs { theme: "auto".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, ai: true, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true, speak: true, listen: "button".into() }
     }
 }
 
@@ -40,12 +42,14 @@ impl Default for Prefs {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Told {
-    /// "record", "guide", "pick" (one of these, the person says which), "near" (not covered, but these are close) or "no".
+    /// "record", "care" (from the card and the written rules), "guide", "pick" (one of these, the person says which), "near" (not covered, but these are close) or "no".
     pub from: String,
     pub text: String,
     pub passages: Vec<Quote>,
     /// The AI on this phone can put it in plainer words.
     pub can_word: bool,
+    /// Search was not sure, and the AI on this phone could look.
+    pub can_ask: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

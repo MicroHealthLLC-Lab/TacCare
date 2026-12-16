@@ -2,7 +2,7 @@
 mod link;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use taccare_core::api::*;
@@ -22,8 +22,10 @@ pub struct App {
     quiet: Arc<AtomicBool>,
     syncing: Arc<AtomicBool>,
     eyes: Mutex<Eyes>,
-    /// One photo at a time.
+    /// The AI does one thing at a time.
     looking: Mutex<()>,
+    /// People waiting for an answer. Notes and photos stand back while there are any.
+    asking: AtomicUsize,
     link: link::Link,
 }
 
@@ -295,7 +297,7 @@ async fn photo_add(app: AppHandle, casualty: String, id: String, jpeg: String, t
         let (j, t) = (B64.decode(jpeg).map_err(|_| "Bad picture.")?, B64.decode(thumb).map_err(|_| "Bad picture.")?);
         s.add_photo(&casualty, &id, now(), &j, &t).map_err(e)?;
         // Saved first. Describing it is extra, happens later, and may fail quietly.
-        if prefs(s).photo_ai && vision_path(app)?.exists() {
+        if prefs(s).ai && prefs(s).photo_ai && vision_path(app)?.exists() {
             let app = app.clone();
             std::thread::spawn(move || look(&app, &casualty, &id));
         }
@@ -378,8 +380,8 @@ async fn models(app: AppHandle) -> Res<Models> {
             vision_mb: (VISION_SIZE / 1_000_000) as u32,
             note: match e {
                 Some(n) => format!("Downloading: {}%", n * 100 / VISION_SIZE),
-                None if falls >= 2 => "The photo model closed the app twice on this phone, so it is off. Photos still work.".into(),
-                None if !supported => "This phone does not have enough memory to describe photos. Photos still work.".into(),
+                None if falls >= 2 => "The AI closed the app twice on this phone, so it is off. Everything else still works.".into(),
+                None if !supported => "This phone does not have enough memory for the AI. Everything else still works.".into(),
                 None => String::new(),
             },
         })
@@ -440,20 +442,44 @@ fn look_test(app: AppHandle) {
     });
 }
 
-/// One question to the model on this phone, with or without a picture. One at a time.
-fn think(app: &AppHandle, jpeg: &str, prompt: &str) -> Res<Result<String, tauri_plugin_taccare::Fail>> {
+/// Someone is waiting for this answer, or it can wait for a quiet moment.
+#[derive(Clone, Copy, PartialEq)]
+enum When {
+    Now,
+    Later,
+}
+
+/// One question to the model on this phone, with or without a picture. One at a time, and a
+/// question someone is waiting for goes before notes and photos.
+fn think(app: &AppHandle, when: When, jpeg: &str, prompt: &str) -> Res<Result<String, tauri_plugin_taccare::Fail>> {
     let st = app.state::<App>();
-    let _one = relock(&st.looking);
+    let _one = if when == When::Now {
+        st.asking.fetch_add(1, Ordering::SeqCst);
+        let g = relock(&st.looking);
+        st.asking.fetch_sub(1, Ordering::SeqCst);
+        g
+    } else {
+        loop {
+            if st.asking.load(Ordering::SeqCst) == 0 {
+                match st.looking.try_lock() {
+                    Ok(g) => break g,
+                    Err(std::sync::TryLockError::Poisoned(p)) => break p.into_inner(),
+                    Err(_) => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(80));
+        }
+    };
     let path = vision_path(app)?;
     if !path.exists() {
         return Err("The AI is not installed. See Settings, About.".into());
     }
     let info = app.phone().info();
     if info.ram_mb < VISION_RAM_MB || vision_falls(app) >= 2 {
-        return Err("This phone cannot run the AI. The photo is saved.".into());
+        return Err("This phone cannot run the AI.".into());
     }
     if info.hot || (info.battery >= 0.0 && info.battery < 0.15 && !info.charging) {
-        return Err("The phone is too hot or low on battery for the AI. The photo is saved.".into());
+        return Err("The phone is too hot or low on battery for the AI.".into());
     }
     // Two models at once is too much for phones this size. Speech can be dropped if idle;
     // if someone is talking, the photo waits.
@@ -472,8 +498,10 @@ fn think(app: &AppHandle, jpeg: &str, prompt: &str) -> Res<Result<String, tauri_
     Ok(answer)
 }
 
+/// The file is here, the phone is able, and the person has not turned it off.
 fn can_think(app: &AppHandle) -> bool {
-    vision_path(app).is_ok_and(|p| p.exists()) && vision_falls(app) < 2 && app.phone().info().ram_mb >= VISION_RAM_MB
+    let on = prefs(&relock(&app.state::<App>().store)).ai;
+    on && vision_path(app).is_ok_and(|p| p.exists()) && vision_falls(app) < 2 && app.phone().info().ram_mb >= VISION_RAM_MB
 }
 
 /// The AI's plainer wording of a guideline passage. Off: over 160 questions it never used a
@@ -485,18 +513,113 @@ const WORDING: bool = false;
 #[tauri::command]
 async fn chat_find(app: AppHandle, question: String) -> Res<Told> {
     tauri::async_runtime::spawn_blocking(move || {
-        let f = taccare_guide::search(&question);
-        let quote = |n: usize| f.hits.iter().take(n).map(|h| Quote { lead: taccare_guide::lead(&question, h.passage), cite: h.passage.cite(), title: h.passage.title.into(), text: h.passage.text.into() }).collect::<Vec<_>>();
-        match f.verdict() {
-            taccare_guide::Verdict::Answer if f.clear() => Told { from: "guide".into(), text: String::new(), passages: quote(3), can_word: WORDING && can_think(&app) },
-            taccare_guide::Verdict::Answer => Told { from: "pick".into(), text: "Which of these do you mean?".into(), passages: quote(3), can_word: false },
-            taccare_guide::Verdict::NotMentioned => Told { from: "near".into(), text: format!("The TCCC guidelines do not cover \u{201c}{}\u{201d}. Ask a medic.", f.missing()), passages: vec![], can_word: false },
-            taccare_guide::Verdict::No if f.closeness >= 0.585 => Told { from: "near".into(), text: "I could not match that to the TCCC guidelines. These parts are closest.".into(), passages: quote(3), can_word: false },
-            taccare_guide::Verdict::No => Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() },
-        }
+        let mut t = find(&app, &question);
+        // Only worth the wait when search is not sure by itself.
+        t.can_ask = matches!(t.from.as_str(), "pick" | "no") && can_think(&app) || t.from == "near" && !t.passages.is_empty() && can_think(&app);
+        Ok(t)
     })
     .await
-    .map_err(|_| "Try again.".into())
+    .map_err(|_| "Try again.".to_string())?
+}
+fn find(app: &AppHandle, question: &str) -> Told {
+        let f = taccare_guide::search(question);
+        let quote = |n: usize| f.hits.iter().take(n).map(|h| quoted(h.passage, question)).collect::<Vec<_>>();
+        match f.verdict() {
+            taccare_guide::Verdict::Answer if f.clear() => Told { from: "guide".into(), text: String::new(), passages: quote(3), can_word: WORDING && can_think(app), ..Default::default() },
+            taccare_guide::Verdict::Answer => Told { from: "pick".into(), text: "Which of these do you mean?".into(), passages: quote(3), ..Default::default() },
+            taccare_guide::Verdict::NotMentioned => Told { from: "near".into(), text: format!("The TCCC guidelines do not cover \u{201c}{}\u{201d}. Ask a medic.", f.missing()), ..Default::default() },
+            taccare_guide::Verdict::No if f.closeness >= 0.585 => Told { from: "near".into(), text: "I could not match that to the TCCC guidelines. These parts are closest.".into(), passages: quote(3), ..Default::default() },
+            taccare_guide::Verdict::No => Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() },
+        }
+}
+
+fn quoted(p: &taccare_guide::Passage, question: &str) -> Quote {
+    Quote { lead: taccare_guide::lead(question, p), cite: p.cite(), title: p.title.into(), text: p.text.into() }
+}
+
+/// Search was not sure, so the AI reads the question too. When both name the same passage,
+/// that is the answer. Otherwise the person chooses: what the AI finds alone is never put
+/// forward as the answer. `None`: it adds nothing.
+#[tauri::command]
+async fn chat_understand(app: AppHandle, question: String, about: String) -> Res<Option<Told>> {
+    later(move || {
+        use taccare_core::ai;
+        let question: String = question.chars().take(300).collect();
+        let f = taccare_guide::search(&question);
+        // A named drug or thing the guidelines do not have stays refused.
+        if !can_think(&app) || f.verdict() == taccare_guide::Verdict::NotMentioned {
+            return Ok(None);
+        }
+        let ask = |p: &str| think(&app, When::Now, "", p).map(|r| r.ok());
+        if !ask(&ai::about_prompt(&question))?.is_some_and(|a| ai::about_read(&a)) {
+            return Ok(None);
+        }
+        let titles: Vec<String> = taccare_guide::passages().iter().map(|p| p.contents()).collect();
+        let Some(a) = ask(&ai::pick_prompt(&question, &titles, &about))? else { return Ok(None) };
+        let n: Vec<usize> = ai::numbers(&a, titles.len()).into_iter().map(|n| n - 1).collect();
+        let (sure, v) = taccare_guide::settle(&f, &n);
+        let passages: Vec<Quote> = v.into_iter().map(|p| quoted(p, &question)).collect();
+        Ok((!n.is_empty() && !passages.is_empty()).then(|| if sure { Told { from: "guide".into(), passages, ..Default::default() } } else { Told { from: "pick".into(), text: if f.verdict() == taccare_guide::Verdict::Answer { "Which of these do you mean?" } else { "It may be one of these. If not, it is not in the guidelines." }.into(), passages, ..Default::default() } }))
+    })
+    .await
+}
+
+/// Blocking work off the main thread.
+async fn later<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|_| "Try again.".to_string())?
+}
+
+/// Findings and treatments a note seems to hold. Offered, never recorded here.
+#[tauri::command]
+async fn ai_note(app: AppHandle, note: String) -> Res<Vec<taccare_core::ai::Offer>> {
+    later(move || {
+        let note: String = note.chars().take(600).collect();
+        if !can_think(&app) || taccare_core::ai::parts(&note).is_empty() {
+            return Ok(vec![]);
+        }
+        let a = think(&app, When::Later, "", &taccare_core::ai::notes_prompt(&note))?.map_err(say)?;
+        Ok(taccare_core::ai::notes_read(&a, &note))
+    })
+    .await
+}
+
+/// Which of the answers on screen was meant: its place in the list, or `None`.
+#[tauri::command]
+async fn ai_answer(app: AppHandle, asked: String, choices: Vec<String>, said: String) -> Res<Option<usize>> {
+    later(move || {
+        if !can_think(&app) {
+            return Ok(None);
+        }
+        let said: String = said.chars().take(300).collect();
+        let a = think(&app, When::Now, "", &taccare_core::ai::answer_prompt(&asked, &choices, &said))?.map_err(say)?;
+        Ok(taccare_core::ai::numbers(&a, choices.len()).first().map(|n| n - 1))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn ai_columns(app: AppHandle, cols: Vec<(usize, String, Vec<String>)>, taken: Vec<taccare_core::roster::Field>) -> Res<std::collections::BTreeMap<usize, taccare_core::roster::Field>> {
+    later(move || {
+        if !can_think(&app) || cols.is_empty() {
+            return Ok(Default::default());
+        }
+        let a = think(&app, When::Now, "", &taccare_core::ai::columns_prompt(&cols))?.map_err(say)?;
+        Ok(taccare_core::ai::columns_read(&a, &cols, &taken))
+    })
+    .await
+}
+
+/// An ID card or dog tag from a picture, with the text the phone has already read off it.
+#[tauri::command]
+async fn ai_id(app: AppHandle, jpeg: String, lines: Vec<String>) -> Res<Option<taccare_core::ai::IdRead>> {
+    later(move || {
+        if !can_think(&app) {
+            return Ok(None);
+        }
+        let a = think(&app, When::Now, &jpeg, &taccare_core::ai::id_prompt(&lines))?.map_err(say)?;
+        Ok(taccare_core::ai::id_read(&a, &lines, taccare_core::ident::from_text(&lines).as_ref()))
+    })
+    .await
 }
 
 /// The guideline passages a step of the walk is taken from.
@@ -515,7 +638,7 @@ async fn chat_words(app: AppHandle, question: String, passages: Vec<Quote>, reco
         let record: String = record.chars().take(900).collect();
         // Numbers in the question itself do not count: "Can I give 500 mg?" must not earn a yes.
         let guide = given.iter().map(|g| g.1.as_str()).collect::<Vec<_>>().join("\n");
-        let a = think(&app, "", &taccare_core::ask::prompt(&question, &given, &record))?.map_err(|_| "The AI stopped. The guideline above still stands.".to_string())?;
+        let a = think(&app, When::Now, "", &taccare_core::ask::prompt(&question, &given, &record))?.map_err(|_| "The AI stopped. The guideline above still stands.".to_string())?;
         Ok(taccare_core::ask::checked(&a, &guide, &record))
     })
     .await
@@ -536,7 +659,7 @@ async fn hush(app: AppHandle) {
 fn look(app: &AppHandle, casualty: &str, id: &str) -> Res<String> {
     let st = app.state::<App>();
     let jpeg = B64.encode(relock(&st.store).photo(id, false).map_err(e)?);
-    let answer = think(app, &jpeg, taccare_core::photo::PROMPT)?;
+    let answer = think(app, When::Later, &jpeg, taccare_core::photo::PROMPT)?;
     let answer = answer.map_err(|_| "The photo could not be described. It is saved.".to_string())?;
     let seen = taccare_core::photo::parse(&answer).ok_or("The photo could not be described. It is saved.")?;
     if seen.is_empty() {
@@ -719,7 +842,7 @@ pub fn run() {
             look_test(app.handle().clone());
             let speech = Arc::new(Mutex::new(Ears::default()));
             let quiet = Arc::new(AtomicBool::new(prefs(&store).radio_silent));
-            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default(), eyes: Default::default(), looking: Default::default(), link: Default::default() });
+            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default(), eyes: Default::default(), looking: Default::default(), asking: Default::default(), link: Default::default() });
             // try_lock: never take the model away from a transcription in progress.
             let idle = speech.clone();
             let handle = app.handle().clone();
@@ -747,7 +870,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            chat_find, chat_cited, chat_words, speak, hush, boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test, link::give_start, link::give_state, link::take_start, link::take_state, link::take_join, link::link_stop
+            ai_note, ai_answer, ai_columns, ai_id, chat_understand, chat_find, chat_cited, chat_words, speak, hush, boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test, link::give_start, link::give_state, link::take_start, link::take_state, link::take_join, link::link_stop
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");

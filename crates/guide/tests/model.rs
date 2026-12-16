@@ -16,7 +16,8 @@ use taccare_guide::{cited, index_is_current, passages, search, Verdict};
 #[test]
 fn the_vectors_belong_to_this_text() {
     assert!(index_is_current(), "run: cargo run --release -p taccare-guide --example index");
-    assert_eq!(passages().len(), 50);
+    // 50 cut from the guidelines, 3 from Supplement A.
+    assert_eq!(passages().len(), 53);
 }
 
 /// Right passage in the first three, real questions answered, the rest kept out.
@@ -91,5 +92,24 @@ fn a_dose_is_shown_with_its_condition_and_alternatives() {
         let l = taccare_guide::lead(q, f.hits[0].passage);
         println!("{l}\n");
         assert!(l.contains("cannot stay in the fight") && l.contains("100 mg IM") && l.contains("IV or IO"), "{l}");
+    }
+}
+
+#[test]
+fn every_suggestion_opens_its_passage() {
+    let src = include_str!("../../core/src/advice.rs");
+    let cites: std::collections::BTreeSet<&str> = src.split('"').filter(|s| s.len() < 24 && (s.starts_with("Field Care ") || s.starts_with("Under Fire ") || s.starts_with("Evacuation Care ") || s.starts_with("Supplement "))).collect();
+    assert!(cites.len() > 15, "{cites:?}");
+    for c in cites.into_iter().chain(["Supplement A2"]) {
+        assert!(!cited(c).is_empty(), "{c} opens nothing");
+    }
+    assert!(cited("Supplement A2")[0].text.contains("will only survive with immediate surgery"));
+}
+
+#[test]
+fn triage_questions_find_the_supplement() {
+    for (q, want) in [("What does urgent mean for evacuation?", "A2"), ("Who do I evacuate first?", "A2"), ("What is the difference between priority and routine?", "A2"), ("How do I triage several casualties?", "A1"), ("How often do I check the evacuation category again?", "A3-5")] {
+        let f = search(q);
+        assert!(f.verdict() == Verdict::Answer && f.hits.iter().take(3).any(|h| h.passage.section == want), "{q}: {:?}", f.hits.iter().take(3).map(|h| h.passage.section).collect::<Vec<_>>());
     }
 }

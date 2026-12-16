@@ -48,6 +48,21 @@ pub enum Sheet {
     Guide(Vec<Quote>),
     /// How Chat listens and speaks.
     Voice,
+    /// What to do next, how fast they must leave, and what the AI found in notes.
+    Next,
+    /// Every record on this phone, searchable.
+    Find(String),
+}
+
+/// Something the AI read in a note or photo. Not in the record until a person takes it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Found {
+    pub id: u32,
+    pub casualty: String,
+    pub at: Ms,
+    /// "note" or "photo"
+    pub from: &'static str,
+    pub offer: ai::Offer,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -91,6 +106,12 @@ pub struct App {
     pub syncing: RwSignal<bool>,
     pub last_touch: StoredValue<Ms>,
     pub chat: crate::chat::Talk,
+    pub found: RwSignal<Vec<Found>>,
+    /// "Not now": casualty and suggestion. Kept until the app closes.
+    pub passed: RwSignal<Vec<(String, String)>>,
+    pub models: RwSignal<Models>,
+    /// Which page of Settings is open.
+    pub tab: RwSignal<&'static str>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -154,6 +175,22 @@ impl App {
             syncing: RwSignal::new(false),
             last_touch: StoredValue::new(now_ms()),
             chat: crate::chat::Talk::new(),
+            found: RwSignal::new(Vec::new()),
+            passed: RwSignal::new(Vec::new()),
+            models: RwSignal::new(Models::default()),
+            tab: RwSignal::new("sync"),
+        }
+    }
+
+    /// The AI is on this phone, the phone can run it, and it is switched on.
+    pub fn ai_now(&self) -> bool {
+        self.models.with_untracked(|m| m.vision && m.vision_supported) && self.prefs.with_untracked(|p| p.ai)
+    }
+    pub async fn look_models(self) {
+        if let Ok(m) = call::<Models>("models", json!({})).await {
+            if self.models.with_untracked(|x| *x != m) {
+                self.models.set(m);
+            }
         }
     }
 
@@ -231,6 +268,7 @@ impl App {
             self.rosters.set(live);
         }
         self.reload().await;
+        spawn_local(self.look_models());
         self.mode.set(match self.prefs.with_untracked(|p| p.mode.clone()).as_str() {
             "body" => Mode::Body,
             "talk" => Mode::Talk,
@@ -452,6 +490,8 @@ impl App {
             self.pick.set(None);
             self.units.set(Vec::new());
             self.toast.set(None);
+            self.found.set(Vec::new());
+            self.passed.set(Vec::new());
             self.fire.set(false);
             self.gate.set(Gate::Locked);
         });
@@ -468,6 +508,8 @@ impl App {
         self.sheet.set(None);
         self.toast.set(None);
         self.heard.set(None);
+        self.found.set(Vec::new());
+        self.passed.set(Vec::new());
         self.fire.set(false);
         self.gate.set(Gate::Loading);
         spawn_local(async move {

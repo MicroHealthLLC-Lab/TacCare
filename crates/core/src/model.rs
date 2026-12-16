@@ -15,6 +15,8 @@ pub enum Method {
     Roster,
     Handoff,
     Sync,
+    /// Found by the AI in a note, then accepted by a person.
+    Ai,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

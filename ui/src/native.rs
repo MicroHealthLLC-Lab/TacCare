@@ -13,6 +13,7 @@ extern "C" {
     pub async fn cam_start(video: &web_sys::HtmlVideoElement) -> Result<(), JsValue>;
     pub fn cam_stop();
     pub async fn cam_torch(on: bool);
+    pub fn cam_crop(video: &web_sys::HtmlVideoElement, frame: &web_sys::Element, max: u32, q: f64) -> String;
     pub fn cam_shot(video: &web_sys::HtmlVideoElement, max: u32, q: f64) -> String;
     #[wasm_bindgen(catch)]
     pub async fn shrink(b64: &str, mime: &str, max: u32, q: f64) -> Result<JsValue, JsValue>;
