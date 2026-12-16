@@ -1,0 +1,9 @@
+.git
+**/target
+dist
+models
+src-tauri
+plugin
+tests
+docs
+scripts

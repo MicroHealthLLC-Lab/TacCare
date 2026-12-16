@@ -49,6 +49,16 @@ A line under the casualty's name says what TCCC calls for next. Tap it for the w
 
 **The steps have not been checked by a clinician. Training use only.** What was tested and what was not: [docs/CHAT.md](docs/CHAT.md).
 
+## Look around in Docker
+
+The screens run in a browser with built-in demo data held in memory, so no phone is needed. Nothing is saved, and a reload starts over. What only the phone can do (hand-off, hardware keys, on-device dictation and AI) is answered by the demo instead.
+
+```
+docker compose up --build
+```
+
+Then open http://localhost:8471. The first build takes several minutes.
+
 ## Test
 
 ```
