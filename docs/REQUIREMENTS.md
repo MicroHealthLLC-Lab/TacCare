@@ -481,8 +481,7 @@ Designed for links that appear for seconds and vanish.
 | ID | Requirement |
 |---|---|
 | HND-1 | Show a QR code holding the essential record (identity, mechanism, injuries, treatments with times, last vitals). The receiver scans it and continues the same casualty. |
-| HND-6 | Send one casualty or all open ones, with photos, to one or more nearby phones over Bluetooth, encrypted with a one-time QR key or 6-digit code. Both timelines record who handed over to whom. |
-| HND-2 | Full transfer with photos over an encrypted device-to-device link, when radio silence is off. |
+| HND-2 | Send one casualty or all open ones, with photos, to one or more nearby phones over Bluetooth, encrypted with a one-time QR key or 6-digit code. Both timelines record who handed over to whom. Off while radio silence is on. |
 | HND-3 | A MIST summary can be read aloud in under 30 seconds. |
 
 ## 12. Storage and offload

@@ -17,6 +17,9 @@ pub fn start(a: App) {
     if a.mic.get_untracked() != Mic::Off || a.saying.get_untracked().is_some() {
         return;
     }
+    if a.mode.get_untracked() == Mode::Chat {
+        crate::chat::hush(a);
+    }
     a.mic.set(Mic::Starting);
     native::buzz(20);
     spawn_local(async move {
@@ -40,6 +43,10 @@ async fn heard() -> Result<Said, String> {
     let pcm = native::mic_stop().await.ok().and_then(|v| v.as_string()).unwrap_or_default();
     call::<Said>("transcribe", json!({"pcm": pcm})).await
 }
+async fn heard_in_chat(a: App) -> Result<Said, String> {
+    let pcm = native::mic_stop().await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+    call::<Said>("transcribe", json!({"pcm": pcm, "expect": crate::chat::expect(a)})).await
+}
 
 pub fn stop(a: App) {
     if a.mic.get_untracked() == Mic::Starting {
@@ -52,9 +59,11 @@ pub fn stop(a: App) {
     a.mic.set(Mic::Working);
     a.level.set(0.0);
     a.unsure.set(None);
+    let chat = a.mode.get_untracked() == Mode::Chat && a.gate.get_untracked() == Gate::Open && !a.fire.get_untracked() && a.cur.get_untracked().is_some();
     spawn_local(async move {
-        match heard().await {
+        match if chat { heard_in_chat(a).await } else { heard().await } {
             Ok(t) if t.text.trim().is_empty() => a.toast.set(Some(Toast { text: "Nothing heard. Hold the button while you speak.".into(), ids: vec![], until: now_ms() + 5000, ask_avpu: false })),
+            Ok(t) if chat => crate::chat::from_button(a, t),
             Ok(t) if !t.sure => {
                 native::buzz(90);
                 a.heard_text.set(String::new());

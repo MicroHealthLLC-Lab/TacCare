@@ -30,6 +30,8 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
         Sheet::Roster => "Unit roster".into(),
         Sheet::Settings => "Settings".into(),
         Sheet::Menu => "Menu".into(),
+        Sheet::Guide(_) => "The guideline".into(),
+        Sheet::Voice => "Listening and speaking".into(),
     };
     let full = matches!(sheet, Sheet::Camera | Sheet::Scan | Sheet::Roster | Sheet::Settings | Sheet::Handoff | Sheet::Receive | Sheet::Photo(_));
     let sensitive = matches!(sheet, Sheet::Identity | Sheet::Roster | Sheet::Handoff | Sheet::Timeline | Sheet::Photo(_));
@@ -57,6 +59,8 @@ pub fn SheetHost(sheet: Sheet) -> impl IntoView {
                     Sheet::Roster => view! { <people::RosterSheet/> }.into_any(),
                     Sheet::Settings => view! { <settings::Settings/> }.into_any(),
                     Sheet::Menu => view! { <Menu/> }.into_any(),
+                    Sheet::Guide(q) => view! { <crate::chat::Guide quotes=q/> }.into_any(),
+                    Sheet::Voice => view! { <crate::chat::VoiceSheet/> }.into_any(),
                 }}
             </div>
         </section>
@@ -289,7 +293,7 @@ pub fn Timeline() -> impl IntoView {
             a.recs.with(|r| r.iter().find(|r| Some(&r.id) == cur.as_ref()).map(|r| {
                 let dead = card::voided(&r.events);
                 let ok = card::confirmed_later(&r.events);
-                let mut v: Vec<_> = r.events.iter().filter(|e| !matches!(e.body, Body::Void { .. } | Body::Confirm { .. })).map(|e| (e.clone(), dead.contains(e.id.as_str()), e.confirmed || ok.contains(e.id.as_str()))).collect();
+                let mut v: Vec<_> = r.events.iter().filter(|e| !matches!(e.body, Body::Void { .. } | Body::Confirm { .. } | Body::Walk { .. } | Body::Chat { .. })).map(|e| (e.clone(), dead.contains(e.id.as_str()), e.confirmed || ok.contains(e.id.as_str()))).collect();
                 v.sort_by_key(|(e, _, _)| std::cmp::Reverse((e.at, e.recorded)));
                 v
             })).unwrap_or_default().into_iter().map(|(e, gone, ok)| {

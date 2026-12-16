@@ -24,12 +24,37 @@ pub struct Prefs {
     pub bio: bool,
     pub remove_after_days: u32,
     pub block_screenshots: bool,
+    /// Chat and Walk me through read aloud.
+    pub speak: bool,
+    /// "button", "free" (listens after each question) or "wake" ("Hey TacCare").
+    pub listen: String,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { theme: "auto".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true }
+        Prefs { theme: "auto".into(), zulu: false, lefty: false, from_head: false, mode: "card".into(), tq_type: "CAT".into(), relock_min: 15, limit_mb: 2048, radio_silent: false, wifi_only: false, photo_ai: true, capture_risk: false, bio: false, remove_after_days: 0, block_screenshots: true, speak: true, listen: "button".into() }
     }
+}
+
+/// One answer in Chat.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Told {
+    /// "record", "guide", "near" (not covered, but these are close) or "no".
+    pub from: String,
+    pub text: String,
+    pub passages: Vec<Quote>,
+    /// The AI on this phone can put it in plainer words.
+    pub can_word: bool,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Quote {
+    pub cite: String,
+    pub title: String,
+    /// The line that speaks to the question.
+    pub lead: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

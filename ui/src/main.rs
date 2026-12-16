@@ -1,6 +1,7 @@
 mod app;
 mod backend;
 mod body_view;
+mod chat;
 mod card_view;
 mod figure;
 mod gate;
@@ -44,6 +45,9 @@ pub fn icon(name: &'static str) -> impl IntoView {
         "people" => "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 11a2.5 2.5 0 1 0-1-4.8M16.5 14c2.4.2 4 1.900 4 4.500",
         "settings" => "M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
         "done" => "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.500 12.200l2.500 2.500 4.500-5",
+        "walk" => "M5 6h.01M5 12h.01M5 18h.01M9 6h10M9 12h10M9 18h6",
+        "loud" => "M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11",
+        "mute" => "M4 9.500v5h3.500L12 18.500V5.500L7.500 9.500zM16 10l4 4M20 10l-4 4",
         "finger" => "M6 11a6 6 0 0 1 12 0v2M9 20c-1.500-2-2-4.500-2-7M12 11v3c0 2.500.6 4.500 1.800 6M9.500 12a2.500 2.500 0 0 1 5 0v2.500c0 1.600.4 3 1.200 4.200",
         _ => "",
     };
@@ -134,6 +138,7 @@ fn Shell() -> impl IntoView {
                         Mode::Card => view! { <card_view::CardView/> }.into_any(),
                         Mode::Body => view! { <body_view::BodyView/> }.into_any(),
                         Mode::Talk => view! { <talk::TalkView/> }.into_any(),
+                        Mode::Chat => view! { <chat::ChatView/> }.into_any(),
                     }
                 }}
             </main>
@@ -143,7 +148,7 @@ fn Shell() -> impl IntoView {
             <ToastBar/>
             <nav class="bar">
                 <div class="modes" role="group" aria-label="Way of recording">
-                    {[(Mode::Card, "Card", "card"), (Mode::Body, "Body", "body"), (Mode::Talk, "Talk", "talk")].map(|(m, t, k)| view! {
+                    {[(Mode::Card, "Card", "card"), (Mode::Body, "Body", "body"), (Mode::Talk, "Talk", "talk"), (Mode::Chat, "Chat", "chat")].map(|(m, t, k)| view! {
                         <button class:on=move || a.mode.get() == m aria-pressed=move || (a.mode.get() == m).to_string()
                             on:click=move |_| { a.mode.set(m); a.set_prefs(|p| p.mode = k.into()); }>{t}</button>
                     })}

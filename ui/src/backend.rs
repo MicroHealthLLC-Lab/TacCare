@@ -14,6 +14,9 @@ pub async fn call<T: DeserializeOwned>(cmd: &str, args: Value) -> Result<T, Stri
         let r = native::invoke(cmd, a).await.map_err(|e| e.as_string().unwrap_or_else(|| "TacCare could not do that.".into()))?;
         return serde_wasm_bindgen::from_value(r).map_err(|e| e.to_string());
     } else {
+        if cmd == "speak" {
+            crate::app::sleep(900).await;
+        }
         demo(cmd, args)?
     };
     serde_json::from_value(v).map_err(|e| e.to_string())
@@ -50,6 +53,20 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                     json!({"Wrong": {"left": 4}})
                 }
             }
+            // The real guideline search needs the phone. The preview shows one passage.
+            "chat_find" => {
+                let quote = |cite: &str, title: &str, lead: &str, text: &str| taccare_core::api::Quote { cite: cite.into(), title: title.into(), lead: lead.into(), text: text.into() };
+                let q = s("question").to_lowercase();
+                if q.contains("tourniquet") || q.contains("chest") {
+                    let (c, t, l) = if q.contains("chest") { ("Tactical Field Care 5b", "Chest seal for a sucking chest wound", "b. All open and/or sucking chest wounds should be treated by immediately applying a vented chest seal to cover the defect.") } else { ("Tactical Field Care 6a(3)", "Taking a tourniquet off (conversion)", "Every effort should be made to convert tourniquets in less than 2 hours if bleeding can be controlled with other means.") };
+                    json!(taccare_core::api::Told { from: "guide".into(), passages: vec![quote(c, t, l, l), quote("Tactical Field Care 6a(2)", "Check the tourniquet again", "2. Reassess prior tourniquet application.", "2. Reassess prior tourniquet application.")], ..Default::default() })
+                } else {
+                    json!(taccare_core::api::Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() })
+                }
+            }
+            "chat_cited" => json!([taccare_core::api::Quote { cite: s("cite"), title: "Guideline passage".into(), lead: String::new(), text: "The full text is shown in the phone app.".into() }]),
+            "speak" => json!(true),
+            "hush" => Value::Null,
             "bio_state" => json!("none"),
             "give_start" | "take_start" | "take_join" | "link_stop" => Value::Null,
             "give_state" => json!(taccare_core::api::Giving { state: "ready".into(), name: "Phone 27".into(), code: "481902".into(), ticket: "TC2/q83vASNFZ4k/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8".into(), nfc: true, ..Default::default() }),

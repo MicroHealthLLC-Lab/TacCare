@@ -32,7 +32,7 @@ class Vision(private val context: Context) {
     val cfg = ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0), maxOutputToken = 400)
     return e.createConversation(cfg).use { c ->
       running = c
-      try { c.sendMessage(Contents.of(Content.ImageBytes(jpeg), Content.Text(prompt))).contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text } } finally { running = null }
+      try { c.sendMessage((if (jpeg.isEmpty()) Contents.of(Content.Text(prompt)) else Contents.of(Content.ImageBytes(jpeg), Content.Text(prompt)))).contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text } } finally { running = null }
     }
   }
 

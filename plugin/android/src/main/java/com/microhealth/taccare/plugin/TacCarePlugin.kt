@@ -377,13 +377,23 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun micLevel(invoke: Invoke) = invoke.resolve(JSObject().put("level", ear.level.toDouble()))
+  fun micLevel(invoke: Invoke) = invoke.resolve(JSObject().put("level", ear.peak().toDouble()))
 
   @Command
   fun micStop(invoke: Invoke) {
     val keep = invoke.parseArgs(MicArgs::class.java).keep
     work.execute { invoke.resolve(JSObject().put("data", ear.stop().let { if (keep) Base64.encodeToString(it, Base64.NO_WRAP) else "" })) }
   }
+
+  private val voice by lazy { Voice(activity) }
+
+  @Command
+  fun speak(invoke: Invoke) {
+    val a = invoke.parseArgs(TextArgs::class.java)
+    activity.runOnUiThread { voice.say(a.text) { ok -> invoke.resolve(JSObject().put("done", ok)) } }
+  }
+  @Command
+  fun hush(invoke: Invoke) { activity.runOnUiThread { voice.hush(); invoke.resolve() } }
 
   @Command
   fun visionLoad(invoke: Invoke) = visionWork.execute {

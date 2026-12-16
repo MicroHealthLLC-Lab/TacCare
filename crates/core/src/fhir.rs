@@ -344,7 +344,7 @@ fn map_event(e: &Event, dead: bool, confirmed: bool) -> Vec<(u8, Value)> {
 /// Upload order for a short contact window: who and how urgent, then what was done.
 pub fn priority(b: &Body) -> u8 {
     match b {
-        Body::Created { .. } | Body::Identity { .. } | Body::IdentityCleared | Body::Evac { .. } | Body::Mechanism { .. } | Body::Closed | Body::Handover { .. } | Body::Reopened | Body::Void { .. } | Body::Confirm { .. } | Body::Claim { .. } => 0,
+        Body::Created { .. } | Body::Identity { .. } | Body::IdentityCleared | Body::Evac { .. } | Body::Mechanism { .. } | Body::Closed | Body::Handover { .. } | Body::Walk { .. } | Body::Chat { .. } | Body::Reopened | Body::Void { .. } | Body::Confirm { .. } | Body::Claim { .. } => 0,
         Body::Tq { .. } | Body::Proc { .. } | Body::Wound { .. } | Body::Burn { .. } | Body::InjuryTime | Body::Tbi { .. } => 1,
         Body::Med { .. } | Body::Fluid { .. } => 2,
         Body::Vitals { .. } => 3,

@@ -13,3 +13,7 @@ publish = false
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# The guideline search does its own arithmetic. Unoptimised, its tests take minutes.
+[profile.dev.package.taccare-guide]
+opt-level = 3

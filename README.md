@@ -35,9 +35,13 @@ Menu, **Hand off**. On the other phone, **Receive a casualty**, then scan the co
 
 Tested between two Android emulators. Not yet tested on real phones, and the iPhone side has only been compiled: the simulator has no Bluetooth.
 
-## Planned
+## Chat and Walk me through
 
-**Chat** and **Walk me through**: [docs/CHAT.md](docs/CHAT.md).
+**Chat** is the fourth button at the bottom and always belongs to the casualty on screen. It answers only from that record and from the TCCC Guidelines of 1 May 2026, which ship inside the app. Anything else gets "That is not in the TCCC guidelines or on this card."
+
+**Walk me through** asks one question at a time, says what to do next, and fills in the card. Tap the answer or say it. Tap the line at the top of Chat to choose how it listens: the microphone button, hands-free, or "Hey TacCare".
+
+**The steps have not been checked by a clinician. Training use only.** What was tested and what was not: [docs/CHAT.md](docs/CHAT.md).
 
 ## Test
 

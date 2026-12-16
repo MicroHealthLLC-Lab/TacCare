@@ -15,7 +15,9 @@ private const val MAX_BYTES = RATE * 2 * 90
 class Ear {
   private class Buffer : ByteArrayOutputStream(RATE * 2 * 10) { fun wipe() { buf.fill(0); reset() } }
   @Volatile private var live = false
-  @Volatile var level = 0f; private set
+  @Volatile private var level = 0f
+  /** The loudest since this was last asked, so that a short word cannot fall between two looks. */
+  fun peak(): Float { val l = level; level = 0f; return l }
   private var loop: Thread? = null
   private val out = Buffer()
 
@@ -39,7 +41,7 @@ class Ear {
           if (n <= 0) break
           var top = 0
           for (i in 0 until n - 1 step 2) top = maxOf(top, abs((b[i].toInt() and 255) or (b[i + 1].toInt() shl 8)))
-          level = top / 32768f
+          level = maxOf(level, top / 32768f)
           synchronized(out) { if (out.size() < MAX_BYTES) out.write(b, 0, n) }
         }
       } finally { b.fill(0); runCatching { rec.stop() }; rec.release(); level = 0f }

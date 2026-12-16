@@ -61,7 +61,7 @@ final class Gemma {
     defer { litert_lm_conversation_optional_args_delete(args) }
     try check(litert_lm_conversation_optional_args_set_max_output_tokens(args, 400), "length")
 
-    let message: [String: Any] = ["role": "user", "content": [["type": "image", "blob": jpeg], ["type": "text", "text": prompt]]]
+    let message: [String: Any] = ["role": "user", "content": (jpeg.isEmpty ? [] : [["type": "image", "blob": jpeg]]) + [["type": "text", "text": prompt]]]
     let text = String(decoding: try JSONSerialization.data(withJSONObject: message), as: UTF8.self)
     let reply = try make("answer") { litert_lm_conversation_send_message(talk, text, nil, args, $0) }
     defer { litert_lm_json_response_delete(reply) }

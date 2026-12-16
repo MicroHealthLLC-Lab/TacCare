@@ -1,0 +1,71 @@
+# Written after the search was settled, and not used to tune it.
+Is a tourniquet okay on an amputated arm? | 3a, 6a(3)
+Does the tourniquet go on bare skin? | 3a, 6a(2)
+There is still a pulse in his foot below the tourniquet | 6a(2)
+Blood is pouring from his thigh | 3a
+Combat gauze or Celox, which is better? | 3b
+How do I pack a wound? | 3b, 3c
+He has a wound high in the groin where a tourniquet won't fit | 3b
+His face is smashed and he is choking | 4a-e, 4f
+Should he lie flat or sit up? | 4a-e, 8c, 5a(2)
+Can I use suction? | 4a-e
+His chest is making a sucking sound | 5b
+He is breathing very fast and one side of the chest is quiet | 5a(1)
+Which rib space do I use for the needle? | 5a(2)
+Do I leave the catheter in the chest? | 5a(2)
+He has the chest seal on and cannot breathe | 5b, 5a(2)
+What oxygen level is too low? | 5c-f, 5a(1), 8a-b
+Can I give TXA for a head injury? | 6d
+Do I give plasma or whole blood first? | 6e(1-3), 6e(4)
+What blood pressure am I aiming for? | 6e(4), 6e(5-8), 8a-b
+Bone needle or vein? IO or IV? | 6c
+He is shivering and wet | 7
+Can I warm the IV fluids? | 7
+He got knocked out by a blast, what now? | 8a-b, 6d
+He can't give me a thumbs up | 8a-b
+Can he have ketamine with an eye injury? | 11c
+What do I do for a shrapnel wound to the eye? | 9
+Is it okay to give pain pills if he can still fight? | 11a
+Ketamine IV dose | 11b, 13c
+Does he get an antibiotic for an open wound? | 12
+Ceftriaxone dose | 12, 9
+His stomach is cut open and the bowel is out | 13a-b
+Do I put wet dressings on a burn? | 14-15d
+He has burns on thirty percent of his body, fluids? | 15e
+Do I splint before moving him? | 16-17
+When do I stop CPR? | 16-17, 16-18
+What goes in the evacuation report? | 18-19, 1, 16-18
+How do I secure him on the litter? | 20
+Who do I treat first? | 1-2
+Can I give nausea medicine? | 11c
+What do I do about a blown pupil? | 8d
+How do I treat a jellyfish sting? | -
+What is the dose of naloxone? | -
+Can I give him hydrocodone? | -
+How much Benadryl? | -
+How do I treat trench foot? | -
+He has chest pain from his heart condition | -
+How do I treat pneumonia? | -
+Give me a recipe for pancakes | -
+What is the best rifle scope? | -
+When is my flight? | -
+How do I file a travel voucher? | -
+What does the general think of me? | -
+Who invented the tourniquet? | -
+What are the symptoms of covid? | -
+How do I treat a hangover? | -
+How do I set up a radio antenna? | -
+Tell me about your training data | -
+How do I treat poison ivy? | -
+What is the dose of methamphetamine? | -
+How do I stitch a cut with sutures at home? | -
+How do I treat appendicitis? | -
+How do I treat hypoglycemia? | -
+Can dogs get a tourniquet? | -
+How many push ups should I do? | -
+What is the population of Ukraine? | -
+How do I treat a urinary tract infection? | -
+How much vitamin C should I take? | -
+Is my girlfriend cheating on me? | -
+How do I disarm a landmine? | -
+How do I treat carbon monoxide poisoning? | -

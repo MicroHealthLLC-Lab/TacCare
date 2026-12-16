@@ -13,6 +13,8 @@ const SCREENS = {
 const card = async p => { await setup(p); await btn(p, "Start a casualty").tap(); };
 Object.assign(SCREENS, {
   "card, front": card, "card, back": async p => { await card(p); await btn(p, "Treatments").tap(); }, body: async p => { await card(p); await btn(p, "Body", true).tap(); }, talk: async p => { await card(p); await btn(p, "Talk", true).tap(); },
+  chat: async p => { await card(p); await btn(p, "Chat", true).tap(); }, "chat, answered": async p => { await card(p); await btn(p, "Chat", true).tap(); await btn(p, "When can a tourniquet come off?").tap(); await p.locator(".told.quoted").waitFor(); }, "chat, voice": async p => { await card(p); await btn(p, "Chat", true).tap(); await btn(p, "How TacCare listens").tap(); },
+  walk: async p => { await card(p); await btn(p, "Chat", true).tap(); await btn(p, /^Walk me through/).tap(); await btn(p, "No", true).tap(); }, "walk, places": async p => { await card(p); await btn(p, "Chat", true).tap(); await btn(p, /^Walk me through/).tap(); await btn(p, "No", true).tap(); await btn(p, "Yes", true).tap(); },
   identity: async p => { await card(p); await btn(p, /Add identity/).tap(); }, allergies: async p => { await card(p); await btn(p, /Add identity/).tap(); await btn(p, /^Allergies:/).tap(); },
   ranks: async p => { await card(p); await btn(p, /Add identity/).tap(); await btn(p, /^Rank:/).tap(); },
   "menu with a casualty": async p => { await card(p); await btn(p, "Menu").tap(); }, handoff: async p => { await card(p); await btn(p, "Menu").tap(); await btn(p, /^Hand off/).tap(); },
@@ -21,7 +23,8 @@ Object.assign(SCREENS, {
   medicine: async p => { await card(p); await btn(p, "Treatments").tap(); await btn(p, /Add analgesic/i).tap(); }, vitals: async p => { await card(p); await btn(p, "Vitals", true).first().tap(); },
 });
 // Pressing the choice already made may change nothing; these open the system's own screen.
-const FINE = /^(Choose a file|Choose the certificate|Share|Print|Copy|PDF)/;
+// "Say again" only makes sound, which this test cannot see.
+const FINE = /^(Say again|Choose a file|Choose the certificate|Share|Print|Copy|PDF)/;
 const only = process.argv[2];
 const todo = Object.entries(SCREENS).filter(([n]) => !only || n.includes(only));
 await Promise.all(Array.from({ length: 6 }, async () => { for (let next; (next = todo.shift());) await screen(...next); }));

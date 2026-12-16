@@ -325,6 +325,15 @@ class TacCarePlugin: Plugin {
   @objc public func linkClose(_ invoke: Invoke) throws { let a = try invoke.parseArgs(LineArgs.self); net(invoke) { self.radio.close(a.id ?? 0); return [:] } }
   @objc public func linkStop(_ invoke: Invoke) throws { net(invoke) { self.radio.stop(); return [:] } }
 
+  // MARK: voice
+
+  private lazy var voice = Voice()
+  @objc public func speak(_ invoke: Invoke) throws {
+    let t = try invoke.parseArgs(TextArgs.self).text
+    DispatchQueue.main.async { self.voice.say(t) { ok in invoke.resolve(["done": ok]) } }
+  }
+  @objc public func hush(_ invoke: Invoke) throws { DispatchQueue.main.async { self.voice.hush(); invoke.resolve() } }
+
   // MARK: photo model
 
   // Own queue: an answer takes seconds, and keys and scanning must not wait for it.

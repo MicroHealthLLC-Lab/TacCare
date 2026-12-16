@@ -104,6 +104,10 @@ impl Speech {
         p.set_suppress_blank(true);
         p.set_suppress_nst(true);
         p.set_temperature(0.0);
+        if audio.len() < 6 * RATE {
+            // One look is enough. A second one doubles the wait and writes "Seven. Seven."
+            p.set_single_segment(true);
+        }
         p.set_print_progress(false);
         p.set_print_realtime(false);
         p.set_print_special(false);

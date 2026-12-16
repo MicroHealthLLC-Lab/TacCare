@@ -22,6 +22,7 @@ pub enum Mode {
     Card,
     Body,
     Talk,
+    Chat,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -43,6 +44,10 @@ pub enum Sheet {
     Roster,
     Settings,
     Menu,
+    /// Guideline passages.
+    Guide(Vec<Quote>),
+    /// How Chat listens and speaks.
+    Voice,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -85,6 +90,7 @@ pub struct App {
     pub sync: RwSignal<SyncReport>,
     pub syncing: RwSignal<bool>,
     pub last_touch: StoredValue<Ms>,
+    pub chat: crate::chat::Talk,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -147,6 +153,7 @@ impl App {
             sync: RwSignal::new(SyncReport::default()),
             syncing: RwSignal::new(false),
             last_touch: StoredValue::new(now_ms()),
+            chat: crate::chat::Talk::new(),
         }
     }
 
@@ -227,6 +234,7 @@ impl App {
         self.mode.set(match self.prefs.with_untracked(|p| p.mode.clone()).as_str() {
             "body" => Mode::Body,
             "talk" => Mode::Talk,
+            "chat" => Mode::Chat,
             _ => Mode::Card,
         });
         self.last_touch.set_value(now_ms());

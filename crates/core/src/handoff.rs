@@ -53,7 +53,7 @@ fn essential(events: &[Event]) -> Vec<Event> {
     let dead = crate::card::voided(events);
     events
         .iter()
-        .filter(|e| !dead.contains(e.id.as_str()) && !matches!(e.body, Body::Photo { .. } | Body::PhotoFinding { .. } | Body::Void { .. }))
+        .filter(|e| !dead.contains(e.id.as_str()) && !matches!(e.body, Body::Photo { .. } | Body::PhotoFinding { .. } | Body::Void { .. } | Body::Walk { .. } | Body::Chat { .. }))
         .cloned()
         .collect()
 }
@@ -178,6 +178,8 @@ pub fn describe(b: &Body) -> String {
         Body::Confirm { .. } => "Entry confirmed".into(),
         Body::Claim { by } => format!("Claimed by {}", by.name),
         Body::Closed => "Card closed".into(),
+        Body::Chat { ask, .. } => format!("Asked: {ask}"),
+        Body::Walk { ask, .. } => if ask == crate::walk::START { "Walk me through started".into() } else { "Walk me through answer".into() },
         Body::Handover { from, to } => format!("Handed over from {} to {}", from.called(), to.called()),
         Body::Reopened => "Card reopened".into(),
     }

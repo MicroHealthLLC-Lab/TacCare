@@ -362,4 +362,8 @@ pub enum Body {
     Reopened,
     /// Care passed from one person to the next, phone to phone.
     Handover { from: Author, to: Author },
+    /// A question in Chat and what it was told. `cite` is empty for an answer from the record.
+    Chat { ask: String, answer: String, cite: String },
+    /// One answer in "Walk me through", and the entries it wrote.
+    Walk { ask: String, pick: String, #[serde(default)] wrote: Vec<String> },
 }

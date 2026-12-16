@@ -175,6 +175,13 @@ impl<R: Runtime> Phone<R> {
     pub fn mic_stop(&self, keep: bool) -> Result<String, Fail> {
         self.call::<Value>("micStop", json!({"keep": keep})).map(|v| v["data"].as_str().unwrap_or("").to_string())
     }
+    /// Reads aloud and waits for the end. False when it was stopped or the phone has no voice.
+    pub fn speak(&self, text: &str) -> bool {
+        self.call::<Value>("speak", json!({"text": text})).ok().and_then(|v| v["done"].as_bool()).unwrap_or(false)
+    }
+    pub fn hush(&self) {
+        let _ = self.call::<Value>("hush", json!({}));
+    }
     pub fn vision_load(&self, path: &str) -> Result<(), Fail> {
         self.call::<Value>("visionLoad", json!({"path": path})).map(|_| ())
     }

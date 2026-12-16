@@ -1,53 +1,23 @@
 # Chat and Walk me through
 
-Plan, 15 December 2026. Not built yet. Asked for by the product owner: a combat lifesaver who does not remember what to do opens a casualty and is talked through it, by voice or by touch, and the card fills itself in.
+Built 15 December 2026. **No clinician has checked the steps: training use only.** Asked for by the product owner: a combat lifesaver who does not remember what to do opens a casualty and is talked through it, by voice or by touch, and the card fills itself in.
 
 Source for all clinical content: TCCC Guidelines, 01 May 2026 (`clinical-guidelines-2026-en.pdf`, 17 pages, SHA-256 `340a17a0...a019b6`).
 
 ## 1. What the person sees
 
-**Chat** is the fourth mode beside Card, Body and Talk. It always belongs to the casualty on screen; that name and color band stay at the top, and tapping the band changes casualty.
+**Chat** is the fourth mode beside Card, Body and Talk. It always belongs to the casualty on screen; that name and color band stay at the top, and the numbers above it change casualty.
 
-```
-+--------------------------------+
-| C3  DOE, J            [change] |   who this is about, always visible
-+--------------------------------+
-|  Walk me through               |   the one big button
-|  Step by step, out loud        |
-+--------------------------------+
-|  "When did his tourniquet      |
-|   go on?"                      |
-|  14:32, left leg. 41 min ago.  |
-|  From this card                |   every answer says where it came from
-|                                |
-|  "When can it come off?"       |
-|  ...                           |
-|  TCCC, Field Care 6b           |   tap to read the guideline itself
-+--------------------------------+
-| [type]            (mic) (hands-free)
-+--------------------------------+
-```
+**Walk me through** shows one question at a time, very large, read aloud, with the answers as big buttons. Saying the answer does the same as tapping it. The strip M A R C H P A W S shows how far along they are. An instruction has "Done" and "I can't". Three minutes of pressure counts down on screen. Every step links to the guideline passage it came from.
 
-**Walk me through** fills the screen. One question at a time, very large, read aloud, with the answers as big buttons. Saying the answer does the same as tapping it.
-
-```
-  Massive bleeding            2 of 9
-  Is there heavy bleeding
-  you can see?
-  [ Yes ]  [ No ]  [ Not sure ]
-  ------------------------------
-  On the card: GSW left thigh
-  [Back]  [Repeat]  [I did this already]  [Stop]
-```
-
-An instruction looks different from a question: one action, the picture of where on the body, "Done" and "I can't". Timed steps (three minutes of pressure) count down on screen and aloud.
+**Chat** shows each answer with its source: "From this card", or the guideline's own words with a link to the whole passage. The AI's plainer wording, if the model is installed, is added below, labelled, and never read aloud: it can leave out a condition.
 
 ## 2. Rules that do not bend
 
-1. **The steps are written down, not made up.** Walk me through follows a fixed script taken from the guidelines, each step carrying its section number. The AI never chooses the next step and never invents one. It is used only to understand a spoken answer that the plain matcher could not, and to explain a step when asked. A small model on a phone can be confidently wrong, and here that could kill someone.
+1. **The steps are written down, not made up.** Walk me through follows a fixed script taken from the guidelines, each step carrying its section number. The AI never chooses the next step and never invents one. It is not used in the walk at all. A small model on a phone can be confidently wrong, and here that could kill someone.
 2. **Chat answers only from two places:** this casualty's record and the guidelines. If neither holds the answer, it says "That is not in the TCCC guidelines or on this card." Off-topic questions get the same answer.
-3. **Guideline words come first.** The matching passage is shown at once, before the AI's shorter wording, and stays one tap away.
-4. **No number that is not in the source.** A dose, time, size or count in an AI answer must appear in the passages or the record it was given. If not, the AI's wording is dropped and the passage alone is shown.
+3. **Guideline words come first.** The matching passage is shown and read aloud at once. The AI's shorter wording comes later, below it.
+4. **No number that is not in the source.** A dose, time, size or count in an AI answer must appear in the passages or the record it was given. A dose must also stand on one guideline line together with the drug and the route the answer gives it, because "ketamine 100 mg IV" holds a true number and is still wrong. Numbers in the question do not count. If any of this fails, the AI's wording is dropped and the passage alone is shown.
 5. **Nothing leaves the phone.** No network, no account. Conversations are stored with the casualty, encrypted, and are wiped with it. They are not sent to an EHR.
 6. **It works without the 2.5 GB model.** Walk me through, questions about the record, and guideline search all run without it. The model only adds free-form wording.
 
@@ -58,11 +28,11 @@ An instruction looks different from a question: one action, the picture of where
 - **It reads the card first** and skips what is already done: "A tourniquet is on the left leg, 14:32. Is the bleeding stopped?"
 - It branches on answers: where is it bleeding, limb or groin/armpit or neck, did the tourniquet stop it, if not a second one beside it.
 - "Not sure" is always allowed and leads to how to check.
-- It comes back by itself to recheck tourniquets, breathing and alertness.
+- At the end, "Check again" goes back over tourniquets, breathing and alertness.
 - At any point the person may ask a question. It answers from the guidelines and returns to the same step.
 - **Every answer is written to the card as it is given**, with the time. A tapped answer is confirmed. A spoken one is read back ("Tourniquet, left leg, 14:32") and marked to confirm if the person does not agree to it.
 - It can be stopped and picked up later at the same step, also by the next person after a hand-off.
-- **By role.** Steps beyond the person's training are not walked through. They become "This needs a medic. Call for one now," and the walk goes on. The guidelines themselves say only that ASM/CLS should not convert tourniquets, and that some procedures are for trained medical personnel, so the full list by role must come from a clinician (see 7).
+- **By role.** Steps beyond the person's training are not walked through. They become "This needs a medic. Call for one now," and the walk goes on. The guidelines themselves say only that ASM/CLS should not convert tourniquets, and that some procedures are for trained medical personnel, so the list by role follows the Joint Trauma System's "TCCC Skill Sets by Responder Level" (25 January 2024). A combat lifesaver is walked through needle decompression, chest seals, wound packing, splints and the wound pill pack, but not the pelvic binder, junctional tourniquet, IV or IO, TXA or ketamine.
 
 ## 4. Voice
 
@@ -74,28 +44,35 @@ An instruction looks different from a question: one action, the picture of where
 
 ## 5. The guideline library
 
-- The PDF becomes about 80 passages, cut at the guideline's own steps, each with its section, phase, page and parent headings. Checked by hand against the PDF, because a dose cut from its drug is dangerous.
-- Each passage is turned into a vector when the app is built and ships inside it. At this size it is a flat file of well under 1 MB; a database server would add nothing.
-- The question is turned into a vector on the phone by a small embedding model (about 25 MB; candidate: Snowflake arctic-embed-xs, made in the US, Apache 2.0). Search combines that with plain word matching, because "TXA" and "NPA" must match exactly.
-- A question that matches nothing well enough is refused before the AI is asked.
-- The library has a version. A new guideline means new passages, new vectors and a clinician's check of the walk script, all together.
+- 50 passages, cut at the guideline's own steps by `scripts/cut-guide.py`, which checks that no letter of the PDF text is lost. 167 vectors, made ahead of time and shipped in the app.
+- The question is turned into a vector on the phone by Snowflake arctic-embed-xs (US, Apache 2.0, 23 MB), run by plain Rust in `crates/guide`. Search joins that with word matching, because "TXA" and "NPA" must match exactly.
+- A question that matches nothing well enough is refused before the AI is asked. A drug the guidelines do not name is never given a dose.
+- A dose is always shown with its condition and its alternatives, never as a line on its own.
+- A new guideline means new passages, new vectors (`cargo run --release -p taccare-guide --example index`) and a clinician's check of the walk, all together.
 
 ## 6. Questions about the casualty
 
-Times, doses, totals, trends and "what has been done" are worked out from the record by code, not by the AI: "How long has the tourniquet been on?", "How much ketamine has he had?", "What is still missing?" A choice of "All my casualties" answers status questions such as who is most urgent by evacuation category, but Walk me through always needs one casualty.
+Times, doses, totals, trends and "what has been done" are worked out from the record by code, not by the AI: "How long has the tourniquet been on?", "How much ketamine has he had?", "What is still missing?" "List all casualties" or "Who is most urgent?" answers for everyone on the phone, by evacuation category, but Walk me through always needs one casualty.
 
-## 7. Decisions needed from people
+## 7. Measured (15 December 2026)
 
-1. **A clinician must approve the walk script and its wording** before it is used on anyone. Until then it carries "Training use only" on screen.
-2. **What each role may do.** The guidelines do not list it. The CoTCCC skill sets by role are needed.
-3. Supplement A (triage) is cited by the guidelines but is not in the PDF. Without it there is no triage advice.
+| What | Result |
+|---|---|
+| Right passage in the first three, on the 100 questions used for tuning | 98 of 100 |
+| The same, on 60 questions not used for tuning | 59 of 60 |
+| Off-topic questions not answered, not used for tuning | 39 of 45. The other 6 showed guideline text that did not fit the question. |
+| Search on the emulator | 0.6 to 1.3 s |
+| 1,600 random walks, four roles | every one ends; every step opens its passage |
+| One leg wound, start to finish | 36 steps |
+| Hands-free through the emulator's microphone, one clear synthetic voice for each answer | 35 of 36 steps taken the first time; the other had no test clip |
+| From the end of the answer to the next step, on the emulator | 4.6 s in the middle, nearly all of it whisper |
+| "Hey TacCare" | woke for one phrase, ignored one ordinary question. That is a first check, not a wake test. |
+| AI wording, 30 trick questions with wrong doses, routes or times | No wrong number shown. It sometimes drops a condition, so it sits below the guideline text. |
 
-## 8. Order of work
+Tests: `crates/core/tests/walk.rs`, `crates/guide/tests/model.rs`, `tests/ui/chat.mjs`, `tests/device/walk.mjs`, `tests/device/words.mjs`.
 
-| Step | Result | Passes when |
-|---|---|---|
-| 1 | Walk script as data, engine, card writing | Every path ends; every step cites a section; nothing is skipped for an unanswered question |
-| 2 | Walk screen, speaking, spoken answers | 25 spoken answers through the emulator's microphone; usable one-handed |
-| 3 | Guideline library and search | The right passage is in the first three for 95% of 100 test questions; 50 off-topic questions all refused |
-| 4 | Chat, with record answers and the AI's wording | No unsupported number in 200 answers |
-| 5 | Hands-free and "Hey TacCare" | Wake test in recorded noise, battery measured |
+## 8. Still open
+
+1. **A clinician must approve the steps, their order and their wording** before this is used on anyone. The screen says so until then.
+2. Not tried on a real phone: speed, the phone's own voice, hands-free in noise, how often "Hey TacCare" misses or wakes by mistake, battery over an hour. The iPhone side is compiled, not tried.
+3. Supplement A (triage) is cited by the guidelines but is not in the PDF. There is no triage advice.

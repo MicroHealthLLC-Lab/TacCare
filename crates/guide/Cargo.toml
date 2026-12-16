@@ -1,0 +1,11 @@
+[package]
+name = "taccare-guide"
+version = "0.1.0"
+edition = "2021"
+description = "The TCCC Guidelines as searchable passages, with their vectors, and the small model that turns a question into one."
+
+[dependencies]
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+safetensors = "0.6"

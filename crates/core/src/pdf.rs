@@ -448,7 +448,7 @@ pub fn dd1380(c: &Card, events: &[Event], offset_min: Option<i32>, last4: Option
             p.text(51.0, 984.0, 10.5, F::Bold, "More was recorded than the form holds. See the continuation page.");
         }
         let (dead, ok) = (voided(events), confirmed_later(events));
-        let mut live: Vec<&Event> = events.iter().filter(|e| !dead.contains(e.id.as_str()) && !matches!(e.body, Body::Void { .. } | Body::Confirm { .. } | Body::Photo { .. })).collect();
+        let mut live: Vec<&Event> = events.iter().filter(|e| !dead.contains(e.id.as_str()) && !matches!(e.body, Body::Void { .. } | Body::Confirm { .. } | Body::Photo { .. } | Body::Walk { .. } | Body::Chat { .. })).collect();
         live.sort_by_key(|e| (e.at, e.recorded));
         let mut rows: Vec<(String, String)> = Vec::new();
         for e in live {

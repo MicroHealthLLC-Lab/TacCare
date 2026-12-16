@@ -440,22 +440,21 @@ fn look_test(app: AppHandle) {
     });
 }
 
-/// Look at one saved photo and offer what was seen as suggestions.
-fn look(app: &AppHandle, casualty: &str, id: &str) -> Res<String> {
+/// One question to the model on this phone, with or without a picture. One at a time.
+fn think(app: &AppHandle, jpeg: &str, prompt: &str) -> Res<Result<String, tauri_plugin_taccare::Fail>> {
     let st = app.state::<App>();
     let _one = relock(&st.looking);
     let path = vision_path(app)?;
     if !path.exists() {
-        return Err("The photo model is not installed. See Settings, About.".into());
+        return Err("The AI is not installed. See Settings, About.".into());
     }
     let info = app.phone().info();
     if info.ram_mb < VISION_RAM_MB || vision_falls(app) >= 2 {
-        return Err("This phone cannot describe photos. The photo is saved.".into());
+        return Err("This phone cannot run the AI. The photo is saved.".into());
     }
     if info.hot || (info.battery >= 0.0 && info.battery < 0.15 && !info.charging) {
-        return Err("The phone is too hot or low on battery to describe photos. The photo is saved.".into());
+        return Err("The phone is too hot or low on battery for the AI. The photo is saved.".into());
     }
-    let jpeg = B64.encode(relock(&st.store).photo(id, false).map_err(e)?);
     // Two models at once is too much for phones this size. Speech can be dropped if idle;
     // if someone is talking, the photo waits.
     if info.ram_mb <= 8500 {
@@ -466,10 +465,72 @@ fn look(app: &AppHandle, casualty: &str, id: &str) -> Res<String> {
     let answer = (|| {
         app.phone().vision_load(&path.to_string_lossy())?;
         relock(&st.eyes).loaded = true;
-        app.phone().vision_ask(&jpeg, taccare_core::photo::PROMPT)
+        app.phone().vision_ask(jpeg, prompt)
     })();
     set_vision_falls(app, falls.min(if answer.is_ok() { 0 } else { falls }));
     relock(&st.eyes).used = Some(Instant::now());
+    Ok(answer)
+}
+
+fn can_think(app: &AppHandle) -> bool {
+    vision_path(app).is_ok_and(|p| p.exists()) && vision_falls(app) < 2 && app.phone().info().ram_mb >= VISION_RAM_MB
+}
+
+/// Finds what the guidelines say. Decides by itself when they say nothing.
+#[tauri::command]
+async fn chat_find(app: AppHandle, question: String) -> Res<Told> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let f = taccare_guide::search(&question);
+        let quote = |n: usize| f.hits.iter().take(n).enumerate().map(|(i, h)| Quote { lead: if i == 0 { taccare_guide::lead(&question, h.passage) } else { String::new() }, cite: h.passage.cite(), title: h.passage.title.into(), text: h.passage.text.into() }).collect::<Vec<_>>();
+        match f.verdict() {
+            taccare_guide::Verdict::Answer => Told { from: "guide".into(), text: String::new(), passages: quote(3), can_word: can_think(&app) },
+            taccare_guide::Verdict::NotMentioned => Told { from: "near".into(), text: format!("The TCCC guidelines do not cover \u{201c}{}\u{201d}. Ask a medic.", f.missing()), passages: vec![], can_word: false },
+            taccare_guide::Verdict::No if f.closeness >= 0.585 => Told { from: "near".into(), text: "I could not match that to the TCCC guidelines. These parts are closest.".into(), passages: quote(3), can_word: false },
+            taccare_guide::Verdict::No => Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() },
+        }
+    })
+    .await
+    .map_err(|_| "Try again.".into())
+}
+
+/// The guideline passages a step of the walk is taken from.
+#[tauri::command]
+fn chat_cited(cite: String) -> Vec<Quote> {
+    taccare_guide::cited(&cite).into_iter().map(|p| Quote { lead: String::new(), cite: p.cite(), title: p.title.into(), text: p.text.into() }).collect()
+}
+
+/// Plainer words for an answer already on screen. `None` when the model's words cannot be trusted.
+#[tauri::command]
+async fn chat_words(app: AppHandle, question: String, passages: Vec<Quote>, record: String) -> Res<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Room for the rules, the question and the answer in the model's 2,048 tokens.
+        let mut left = 5200usize;
+        let given: Vec<(String, String)> = passages.into_iter().take_while(|p| { let fits = p.text.len() <= left; left = left.saturating_sub(p.text.len()); fits }).map(|p| (p.cite, p.text)).collect();
+        let record: String = record.chars().take(900).collect();
+        // Numbers in the question itself do not count: "Can I give 500 mg?" must not earn a yes.
+        let guide = given.iter().map(|g| g.1.as_str()).collect::<Vec<_>>().join("\n");
+        let a = think(&app, "", &taccare_core::ask::prompt(&question, &given, &record))?.map_err(|_| "The AI stopped. The guideline above still stands.".to_string())?;
+        Ok(taccare_core::ask::checked(&a, &guide, &record))
+    })
+    .await
+    .map_err(|_| "Try again.".to_string())?
+}
+
+/// Reads aloud and returns when it is done. False if it was stopped or there is no voice.
+#[tauri::command]
+async fn speak(app: AppHandle, text: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || app.phone().speak(&text)).await.unwrap_or(false)
+}
+#[tauri::command]
+async fn hush(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || app.phone().hush()).await;
+}
+
+/// Look at one saved photo and offer what was seen as suggestions.
+fn look(app: &AppHandle, casualty: &str, id: &str) -> Res<String> {
+    let st = app.state::<App>();
+    let jpeg = B64.encode(relock(&st.store).photo(id, false).map_err(e)?);
+    let answer = think(app, &jpeg, taccare_core::photo::PROMPT)?;
     let answer = answer.map_err(|_| "The photo could not be described. It is saved.".to_string())?;
     let seen = taccare_core::photo::parse(&answer).ok_or("The photo could not be described. It is saved.")?;
     if seen.is_empty() {
@@ -504,7 +565,7 @@ async fn mic_stop(app: AppHandle, keep: bool) -> Res<String> {
 }
 
 #[tauri::command]
-async fn transcribe(app: AppHandle, pcm: String) -> Res<Said> {
+async fn transcribe(app: AppHandle, pcm: String, expect: Option<String>) -> Res<Said> {
     let ears = app.state::<App>().speech.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Speech wins over photo descriptions when memory is short.
@@ -516,7 +577,7 @@ async fn transcribe(app: AppHandle, pcm: String) -> Res<Said> {
         if e.model.is_none() {
             e.model = Some(Speech::from_bytes(EARS, taccare_core::voice::SAID)?);
         }
-        let out = e.model.as_ref().map_or(Ok(Said::default()), |m| m.transcribe(&pcm, taccare_core::voice::PROMPT));
+        let out = e.model.as_ref().map_or(Ok(Said::default()), |m| m.transcribe(&pcm, expect.as_deref().unwrap_or(taccare_core::voice::PROMPT)));
         e.used = Some(Instant::now());
         out
     })
@@ -680,7 +741,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test, link::give_start, link::give_state, link::take_start, link::take_state, link::take_join, link::link_stop
+            chat_find, chat_cited, chat_words, speak, hush, boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test, link::give_start, link::give_state, link::take_start, link::take_state, link::take_join, link::link_stop
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");

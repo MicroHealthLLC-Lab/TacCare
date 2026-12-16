@@ -9,6 +9,7 @@ Checked 2026-12-15 against the publishers' own pages.
 | Photo description, odd roster layouts | **Gemma 4 E2B** (Google), about 2.5 GB | Apache 2.0 |
 | Speech | **whisper-tiny.en** (OpenAI), 43 MB (`ggml-tiny.en-q8_0`) | Apache 2.0 |
 | Speech to fields | Rust parser, no model | Ours |
+| Finding the guideline passage for a question | **Snowflake arctic-embed-xs** (Snowflake), 23 MB | Apache 2.0 |
 | ID cards, dog tags, printed rosters | Barcode and the phone's own text recognition first | Part of the phone |
 
 Both models are US-made and neither licence has a revenue limit.
@@ -114,6 +115,7 @@ Mistakes in the second set were later read and some were fixed, so it is no long
 - Below a confidence of -0.5 (mean log probability) nothing is filled in and the medic is asked to say it again.
 - Android records natively at 16 kHz from the speech recognition microphone. iPhone records in the web view.
 - The phone build uses the dot-product and half-precision instructions. A phone without them is told that dictation is not available.
-- About 4.2 s for a 5-second clip on the emulator. Not yet measured on a real phone; SPD-8 asks for 1.5 s.
+- Clips under 6 seconds are read once. Same score on both sets, 15 to 40% faster, and no more "Seven. Seven."
+- About 4 s for a 5-second clip on the emulator, whose processor lacks the instructions that make this fast on a phone. Not yet measured on a real phone; SPD-8 asks for 1.5 s.
 
 `crates/speech/examples/bench.rs` scores a folder of clips. `tests/device/mic.mjs` speaks them into a running phone's microphone.
