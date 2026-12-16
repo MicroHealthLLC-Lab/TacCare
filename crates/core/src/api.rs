@@ -40,7 +40,7 @@ impl Default for Prefs {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Told {
-    /// "record", "guide", "near" (not covered, but these are close) or "no".
+    /// "record", "guide", "pick" (one of these, the person says which), "near" (not covered, but these are close) or "no".
     pub from: String,
     pub text: String,
     pub passages: Vec<Quote>,

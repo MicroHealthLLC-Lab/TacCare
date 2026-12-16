@@ -136,6 +136,13 @@ pub fn heard(a: App, text: &str, method: Method) {
     if text.is_empty() {
         return;
     }
+    if let Some(place) = a.chat.turns.with_untracked(|t| t.last().filter(|t| Some(&t.0) == a.cur.get_untracked().as_ref() && t.1.told.as_ref().is_some_and(|t| t.from == "pick")).map(|_| t.len() - 1)) {
+        let w: String = text.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+        let w = w.trim().trim_start_matches("number ").trim_start_matches("the ").trim_end_matches(" one");
+        if let Some(n) = [["one", "1", "first"], ["two", "2", "second"], ["three", "3", "third"]].iter().position(|x| x.contains(&w)) {
+            return choose(a, place, n);
+        }
+    }
     if !a.chat.walking.get_untracked() {
         let low = text.to_lowercase();
         if ["walk me through", "walk me thru", "what do i do now", "what do i do next", "help me treat"].iter().any(|w| low.contains(w)) {
@@ -177,6 +184,22 @@ pub fn heard(a: App, text: &str, method: Method) {
     }
 }
 
+/// The person says which passage was meant.
+fn choose(a: App, place: usize, n: usize) {
+    let Some((cur, turn)) = a.chat.turns.with_untracked(|t| t.get(place).cloned()) else { return };
+    let Some(mut told) = turn.told.filter(|t| t.from == "pick" && n < t.passages.len()) else { return };
+    let q = told.passages.remove(n);
+    told.passages.insert(0, q.clone());
+    told.from = "guide".into();
+    a.chat.turns.update(|t| t[place].1.told = Some(told));
+    keep(a, &cur, &turn.ask, &q.lead, &q.cite);
+    say(a, aloud(&q));
+}
+/// The topic first, so that a wrong match is heard at once.
+fn aloud(q: &Quote) -> String {
+    format!("{}. {}", q.title, q.lead.replace(['\n', '−', '§', '•'], " "))
+}
+
 /// A question. The record answers first, then the guidelines. The AI only rewords.
 fn ask(a: App, q: String) {
     let Some(cur) = a.cur.get_untracked() else { return };
@@ -198,11 +221,15 @@ fn ask(a: App, q: String) {
             Err(e) => Told { from: "no".into(), text: e, ..Default::default() },
         };
         put(&|t| t.told = Some(told.clone()));
+        if told.from == "pick" {
+            let n = ["One", "Two", "Three"];
+            return say(a, format!("Which do you mean? {}", told.passages.iter().zip(n).map(|(p, n)| format!("{n}: {}.", p.title)).collect::<Vec<_>>().join(" ")));
+        }
         let (line, cite) = told.passages.first().filter(|_| told.from == "guide").map_or((told.text.clone(), String::new()), |p| (p.lead.clone(), p.cite.clone()));
         keep(a, &cur, &q, &line, &cite);
         // The guideline's own words are what is read aloud, at once. The AI can leave out a
         // condition, so its version only appears below them.
-        say(a, if cite.is_empty() { line } else { format!("The guidelines say: {}", line.replace(['\n', '−', '§', '•'], " ")) });
+        say(a, if cite.is_empty() { line } else { aloud(&told.passages[0]) });
         if !told.can_word {
             return;
         }
@@ -371,7 +398,7 @@ pub fn ChatView() -> impl IntoView {
 
 /// One question and what it was told.
 #[component]
-fn Bubble(turn: Turn) -> impl IntoView {
+fn Bubble(turn: Turn, #[prop(optional)] place: usize) -> impl IntoView {
     let a = app();
     let open = move |q: Quote| move |_| a.sheet.set(Some(Sheet::Guide(vec![q.clone()])));
     view! {
@@ -394,6 +421,9 @@ fn Bubble(turn: Turn) -> impl IntoView {
                     </div>
                 }.into_any()
             }
+            Some(t) if t.from == "pick" => view! {
+                <div class="told which"><p>{t.text}</p>{t.passages.into_iter().enumerate().map(|(n, q)| view! { <button on:click=move |_| choose(a, place, n)><i>{n + 1}</i><span>{q.title}</span></button> }).collect_view()}</div>
+            }.into_any(),
             Some(t) => view! {
                 <div class=format!("told {}", t.from)>
                     {t.text.lines().map(|l| match l.split_once(": ").filter(|x| t.from == "record" && x.0.len() < 14) { Some((k, v)) => view! { <p><b>{k.to_string()}</b>" "{v.to_string()}</p> }.into_any(), None => view! { <p>{l.to_string()}</p> }.into_any() }).collect_view()}
@@ -414,12 +444,12 @@ fn Thread() -> impl IntoView {
     // What was asked before the app was last closed comes from the record.
     let old = move || {
         let cur = a.cur.get();
-        let shown = a.chat.turns.with(|t| t.iter().filter(|t| Some(&t.0) == cur.as_ref()).count());
+        let shown = a.chat.turns.with(|t| t.iter().filter(|t| Some(&t.0) == cur.as_ref() && t.1.told.as_ref().is_some_and(|t| t.from != "pick")).count());
         let mut v: Vec<(String, String, String)> = a.recs.with(|r| r.iter().find(|r| Some(&r.id) == cur.as_ref()).map(|r| r.events.iter().filter_map(|e| match &e.body { Body::Chat { ask, answer, cite } => Some((ask.clone(), answer.clone(), cite.clone())), _ => None }).collect()).unwrap_or_default());
         v.truncate(v.len().saturating_sub(shown));
         v.split_off(v.len().saturating_sub(12))
     };
-    let mine = move || { let cur = a.cur.get(); a.chat.turns.with(|t| t.iter().filter(|t| Some(&t.0) == cur.as_ref()).map(|t| t.1.clone()).collect::<Vec<_>>()) };
+    let mine = move || { let cur = a.cur.get(); a.chat.turns.with(|t| t.iter().enumerate().filter(|(_, t)| Some(&t.0) == cur.as_ref()).map(|(n, t)| (n, t.1.clone())).collect::<Vec<_>>()) };
     Effect::new(move |_| {
         a.chat.turns.track();
         spawn_local(async move { sleep(60).await; if let Some(e) = end.try_get_untracked().flatten() { e.scroll_into_view() } });
@@ -440,7 +470,7 @@ fn Thread() -> impl IntoView {
                 </div>
             })}
             {move || old().into_iter().map(|(ask, answer, cite)| view! { <Bubble turn=Turn { ask, told: Some(Told { from: if cite.is_empty() { "record".into() } else { "old".into() }, text: if cite.is_empty() { answer } else { format!("{answer}\nTCCC {cite}") }, ..Default::default() }), plain: Plain::None }/> }).collect_view()}
-            {move || mine().into_iter().map(|t| view! { <Bubble turn=t/> }).collect_view()}
+            {move || mine().into_iter().map(|(n, t)| view! { <Bubble turn=t place=n/> }).collect_view()}
             <div node_ref=end></div>
         </div>
         <div class="asking">
@@ -458,7 +488,7 @@ fn WalkView() -> impl IntoView {
     // A question in the middle of the walk shows its answer here until it is put away.
     let since = a.chat.turns.with_untracked(Vec::len);
     let aside = RwSignal::new(since);
-    let latest = move || a.chat.turns.with(|t| (t.len() > aside.get()).then(|| t.last().map(|t| t.1.clone())).flatten());
+    let latest = move || a.chat.turns.with(|t| (t.len() > aside.get()).then(|| t.last().map(|x| (t.len() - 1, x.1.clone()))).flatten());
     Effect::new(move |old: Option<Option<String>>| {
         let p = prompt.get();
         let id = p.as_ref().map(|p| p.id.clone());
@@ -480,7 +510,7 @@ fn WalkView() -> impl IntoView {
         <div class="walk" node_ref=top>
             <ol class="steps" aria-hidden="true">{Step::ALL.map(|s| view! { <li class:on=move || prompt.with(|p| p.as_ref().and_then(|p| p.step) == Some(s)) class:past=move || prompt.with(|p| p.as_ref().is_some_and(|p| p.step.map_or(p.id.starts_with('z') || p.id.starts_with('n'), |n| n > s)))>{s.letter()}</li> })}</ol>
             <p class="walk-note" role="status">{move || a.chat.note.get()}</p>
-            {move || latest().map(|t| view! { <div class="aside"><Bubble turn=t/><button class="confirm" on:click=move |_| { aside.set(a.chat.turns.with_untracked(Vec::len)); if let Some(p) = prompt.get_untracked() { say(a, p.speech()) } }>"Back to the steps"</button></div> })}
+            {move || latest().map(|(n, t)| view! { <div class="aside"><Bubble turn=t place=n/><button class="confirm" on:click=move |_| { aside.set(a.chat.turns.with_untracked(Vec::len)); if let Some(p) = prompt.get_untracked() { say(a, p.speech()) } }>"Back to the steps"</button></div> })}
             {move || latest().is_none().then(|| prompt.get()).flatten().map(|p| view! { <StepCard p=p waiting=waiting()/> })}
             <div class="walk-foot">
                 <button disabled=move || walk.with(|w| w.trail.is_empty()) on:click=move |_| back(a)>"Back"</button>

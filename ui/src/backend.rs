@@ -60,6 +60,8 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                 if q.contains("tourniquet") || q.contains("chest") {
                     let (c, t, l) = if q.contains("chest") { ("Tactical Field Care 5b", "Chest seal for a sucking chest wound", "b. All open and/or sucking chest wounds should be treated by immediately applying a vented chest seal to cover the defect.") } else { ("Tactical Field Care 6a(3)", "Taking a tourniquet off (conversion)", "Every effort should be made to convert tourniquets in less than 2 hours if bleeding can be controlled with other means.") };
                     json!(taccare_core::api::Told { from: "guide".into(), passages: vec![quote(c, t, l, l), quote("Tactical Field Care 6a(2)", "Check the tourniquet again", "2. Reassess prior tourniquet application.", "2. Reassess prior tourniquet application.")], ..Default::default() })
+                } else if q.contains("pack") {
+                    json!(taccare_core::api::Told { from: "pick".into(), text: "Which of these do you mean?".into(), passages: vec![quote("Tactical Field Care 8e", "Open skull wound", "DO NOT pack any material into the wound cavity.", "DO NOT pack any material into the wound cavity."), quote("Tactical Field Care 3b", "Packing a wound; junctional tourniquets", "Hemostatic dressings should be applied with at least 3 minutes of direct pressure.", "Hemostatic dressings should be applied with at least 3 minutes of direct pressure.")], ..Default::default() })
                 } else {
                     json!(taccare_core::api::Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() })
                 }

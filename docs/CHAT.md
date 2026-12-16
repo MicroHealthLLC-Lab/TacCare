@@ -10,16 +10,16 @@ Source for all clinical content: TCCC Guidelines, 01 May 2026 (`clinical-guideli
 
 **Walk me through** shows one question at a time, very large, read aloud, with the answers as big buttons. Saying the answer does the same as tapping it. The strip M A R C H P A W S shows how far along they are. An instruction has "Done" and "I can't". Three minutes of pressure counts down on screen. Every step links to the guideline passage it came from.
 
-**Chat** shows each answer with its source: "From this card", or the guideline's own words with a link to the whole passage. The AI's plainer wording, if the model is installed, is added below, labelled, and never read aloud: it can leave out a condition.
+**Chat** shows each answer with its source: "From this card", or the guideline's own words with a link to the whole passage. When two passages fit about equally well it does not guess: it asks "Which of these do you mean?" and the person taps one or says "two".
 
 ## 2. Rules that do not bend
 
 1. **The steps are written down, not made up.** Walk me through follows a fixed script taken from the guidelines, each step carrying its section number. The AI never chooses the next step and never invents one. It is not used in the walk at all. A small model on a phone can be confidently wrong, and here that could kill someone.
 2. **Chat answers only from two places:** this casualty's record and the guidelines. If neither holds the answer, it says "That is not in the TCCC guidelines or on this card." Off-topic questions get the same answer.
-3. **Guideline words come first.** The matching passage is shown and read aloud at once. The AI's shorter wording comes later, below it.
-4. **No number that is not in the source.** A dose, time, size or count in an AI answer must appear in the passages or the record it was given. A dose must also stand on one guideline line together with the drug and the route the answer gives it, because "ketamine 100 mg IV" holds a true number and is still wrong. Numbers in the question do not count. If any of this fails, the AI's wording is dropped and the passage alone is shown.
+3. **Guideline words come first.** The matching passage is shown and read aloud, with its topic first. The AI does not reword it.
+4. **No number that is not in the source.** This holds if the AI's wording is ever switched on. A dose, time, size or count in an AI answer must appear in the passages or the record it was given. A dose must also stand on one guideline line together with the drug and the route the answer gives it, because "ketamine 100 mg IV" holds a true number and is still wrong. Numbers in the question do not count. If any of this fails, the AI's wording is dropped and the passage alone is shown.
 5. **Nothing leaves the phone.** No network, no account. Conversations are stored with the casualty, encrypted, and are wiped with it. They are not sent to an EHR.
-6. **It works without the 2.5 GB model.** Walk me through, questions about the record, and guideline search all run without it. The model only adds free-form wording.
+6. **It works without the 2.5 GB model.** Walk me through, questions about the record, and guideline search all run without it.
 
 ## 3. Walk me through
 
@@ -58,16 +58,19 @@ Times, doses, totals, trends and "what has been done" are worked out from the re
 
 | What | Result |
 |---|---|
-| Right passage in the first three, on the 100 questions used for tuning | 98 of 100 |
-| The same, on 60 questions not used for tuning | 59 of 60 |
+| Right passage in the first three, on the 160 questions used for tuning | 159 of 160 |
+| The same, on 50 questions written afterwards | 49 of 50 |
+| Put forward as the answer, and right, on those 50 | 27 of 30. The 3 misses were neighbouring topics. For the other 20 it asks which passage is meant. |
 | Off-topic questions not answered, not used for tuning | 39 of 45. The other 6 showed guideline text that did not fit the question. |
 | Search on the emulator | 0.6 to 1.3 s |
 | 1,600 random walks, four roles | every one ends; every step opens its passage |
 | One leg wound, start to finish | 36 steps |
-| Hands-free through the emulator's microphone, one clear synthetic voice for each answer | 35 of 36 steps taken the first time; the other had no test clip |
-| From the end of the answer to the next step, on the emulator | 4.6 s in the middle, nearly all of it whisper |
+| Hands-free through the emulator's microphone, one clear synthetic voice for each answer | 34 and 35 of 36 steps taken the first time in two runs. One step has no test clip. |
+| From the end of the answer to the next step, on the emulator | 4.6 and 6.0 s in the middle in two runs, nearly all of it whisper |
 | "Hey TacCare" | woke for one phrase, ignored one ordinary question. That is a first check, not a wake test. |
-| AI wording, 30 trick questions with wrong doses, routes or times | No wrong number shown. It sometimes drops a condition, so it sits below the guideline text. |
+| AI wording (Gemma 4 E2B), 190 questions, 30 of them with wrong doses, routes or times | No number that was not in the source. **Switched off all the same**, see below. |
+
+**Why the AI's wording is off.** Every answer was read. The numbers were right and some of the meaning was not: "How do I pack a wound?" got "Do not pack any material into the wound", which is the rule for an open skull; "How much ketamine IM?" got the dose for sedation, not for pain; "He is allergic, which antibiotic?" got ceftriaxone without a caution. No check of words or numbers catches that, and a combat lifesaver would have no reason to doubt it. The code is kept behind `WORDING` in `src-tauri/src/lib.rs`, for a better model and a clinician's test.
 
 Tests: `crates/core/tests/walk.rs`, `crates/guide/tests/model.rs`, `tests/ui/chat.mjs`, `tests/device/walk.mjs`, `tests/device/words.mjs`.
 

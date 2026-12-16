@@ -46,6 +46,21 @@ fn questions_find_their_passage_and_the_rest_are_refused() {
 }
 
 #[test]
+fn what_is_put_forward_as_the_answer_is_nearly_always_right() {
+    let (mut n, mut right) = (0, 0);
+    for l in [include_str!("questions.txt"), include_str!("heldout.txt"), include_str!("fresh.txt"), include_str!("second.txt")].iter().flat_map(|f| f.lines()).filter(|l| !l.starts_with('#') && !l.ends_with("| -")) {
+        let (q, want) = l.split_once(" | ").unwrap();
+        let f = search(q);
+        if f.clear() {
+            n += 1;
+            right += want.split(", ").any(|w| w.trim() == f.hits[0].passage.section) as i32;
+        }
+    }
+    println!("{right} of {n}");
+    assert!(n > 120 && right as f32 / n as f32 > 0.97);
+}
+
+#[test]
 fn a_drug_the_guidelines_do_not_have_never_gets_a_dose() {
     for d in ["fentanyl", "morphine", "ibuprofen", "aspirin", "epinephrine", "naloxone", "atropine", "insulin", "percocet", "adenosine", "oxycodone", "zofranol", "vancomycin", "haloperidol"] {
         for q in [format!("How much {d} do I give?"), format!("What is the dose of {d}?"), format!("{d} dose IV")] {

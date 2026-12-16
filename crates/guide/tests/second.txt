@@ -1,0 +1,51 @@
+# Written after the keywords and the rule for a clear answer were fixed. Never tune on these.
+His arm is bleeding badly, what first? | 3a
+How tight should the tourniquet be? | 3a, 6a(2)
+The bullet went in by his armpit and it is bleeding | 3b
+How many minutes do I push on the gauze? | 3b
+Blood keeps coming after I packed it | 3b
+His scalp is bleeding a lot | 3c, 8e-f
+He is gurgling when he breathes | 4a-e
+His jaw is broken and he wants to lean forward | 4a-e
+The airway will not open whatever I do | 4f
+Do I need to hold his neck still? | 4g-h
+Could this be a collapsed lung? | 5a(1)
+Show me where to stick the needle in the chest | 5a(2)
+I decompressed the chest, how can I tell it helped? | 5a(3)
+Needle did nothing, now what? | 5a(4-6)
+There is air bubbling out of a hole in his chest | 5b
+He got worse after I put the seal on | 5b
+The pulse ox says 84 | 5c-f
+Which nose tube do I use and when? | 5c-f
+His hips feel loose after the blast | 6a(1)
+Tourniquet has been on ninety minutes, can I swap it for a dressing? | 6a(3)
+It has been seven hours with the tourniquet on | 6a(3)
+Where do I write what time the tourniquet went on? | 6a(4)
+His skin is cold and he is confused, is it shock? | 6b, 3d
+What do I do if I can't find a vein? | 6c
+Is there a time limit on tranexamic acid? | 6d
+He is thirsty, can he have water? | 6e(1-3)
+How many units of blood before I stop? | 6e(4)
+How do I stop him getting cold? | 7
+Is it okay to put a heat pack right on his chest? | 7
+He can't follow simple commands after the explosion | 8a-b
+How far do I lift his head with a brain injury? | 8c, 8a-b
+His left pupil is huge | 8d
+Part of his skull is open | 8e-f
+He has metal in his eye | 9
+What pills can he take and keep fighting? | 11a
+He is screaming in pain and can't fight | 11b
+How long until he can have more ketamine? | 11b
+He is vomiting | 11c
+He stopped breathing well after the ketamine | 11c
+Which antibiotic if he is unconscious? | 12
+When should I start antibiotics? | 12
+His belly is open and I can see bowel | 13a-b
+Do I put water on the burn? | 14-15d
+How do I measure the size of a burn? | 14-15d
+How much fluid for a forty percent burn? | 15e
+His shin bone is snapped | 16-17
+Should I start chest compressions? | 16-17, 16-18
+What do I put in the nine line? | 18-19, 1
+How do I get him ready for the bird? | 20, 1
+What do I say to the flight medic? | 1, 18-19

@@ -10,16 +10,16 @@ Basic Management Plan for Care Under Fire/Threat
 a. Direct casualty to control hemorrhage by self-aid if able.
 b. Use a CoTCCC-recommended limb tourniquet for hemorrhage that is anatomically amenable to tourniquet use.
 c. Apply the limb tourniquet over the uniform clearly proximal to the bleeding site(s). If the site of the life-threatening bleeding is not readily apparent, place the tourniquet “high and tight” (as proximal as possible) on the injured limb and move the casualty to cover.
-@@Care Under Fire|7|Airway waits until later|
+@@Care Under Fire|7|Airway waits until later|airway under fire breathing while shooting 
 7. Airway management is generally best deferred until the Tactical Field Care phase.
 @@Tactical Field Care|1-2|Security and triage|safe, perimeter, who first
 Basic Management Plan for Tactical Field Care
 1. Establish a security perimeter in accordance with unit tactical standard operating procedures and/or battle drills. Maintain tactical situational awareness.
 2. Triage casualties as required. See Triage Recommendations in Supplement A – Triage in TCCC.
-@@Tactical Field Care|3a|Tourniquet for heavy bleeding|bleeding arm leg amputation where to put tourniquet second tourniquet
+@@Tactical Field Care|3a|Tourniquet for heavy bleeding|where do I put the tourniquet how high above the wound thigh blood pouring bleeding arm leg amputation where to put tourniquet second tourniquet
 3. Massive Hemorrhage
 a. Assess for unrecognized hemorrhage and control all sources of bleeding. If not already done, use a CoTCCC-recommended limb tourniquet to control life-threatening external hemorrhage that is anatomically amenable to tourniquet use or for any traumatic amputation. Apply directly to the skin 2-3 inches above the bleeding site. If bleeding is not controlled with the first tourniquet, apply a second tourniquet side-by-side with the first.
-@@Tactical Field Care|3b|Hemostatic dressings and junctional tourniquets|pack wound combat gauze groin armpit how long pressure
+@@Tactical Field Care|3b|Packing a wound; junctional tourniquets|how do I pack a wound where a tourniquet will not fit bleeding started again pack wound combat gauze groin armpit how long pressure
 b. For compressible (external) hemorrhage not amenable to limb tourniquet use or as an adjunct to tourniquet removal, use Combat Gauze as the CoTCCC hemostatic dressing of choice.
 1. Alternative hemostatic adjuncts:
 • Celox Gauze or
@@ -147,7 +147,7 @@ e. Fluid Resuscitation
 6. Reassess the casualty after each unit. Continue resuscitation until a palpable radial pulse, improved mental status or systolic BP of 100 mmHg is present.
 7. Discontinue fluid administration when one or more of the above end points has been achieved.
 8. If blood products are transfused, administer one gram of calcium (30 ml of 10% calcium gluconate or 10 ml of 10% calcium chloride) IV/IO after the first transfused product.
-@@Tactical Field Care|6e(5-8)|Blood: safety, brain injury, shock coming back|unscreened blood Rh type shock recurs
+@@Tactical Field Care|6e(5-8)|Blood: safety, brain injury, shock coming back|still in shock after two units unscreened blood Rh type shock recurs
 5. Given increased risk for a potentially lethal hemolytic reaction, transfusion of unscreened group O fresh whole blood or type specific fresh whole blood should only be performed under appropriate medical direction by trained personnel.
 6. Transfusion should occur as soon as possible after life-threatening hemorrhage in order to keep the casualty alive. If Rh negative blood products are not immediately available, Rh positive blood products should be used in hemorrhagic shock.
 7. If a casualty with an altered mental status due to suspected TBI has a weak or absent radial pulse, resuscitate as necessary to restore and maintain a normal radial pulse. If BP monitoring is available, maintain a target systolic BP greater than 100 mmHg.
@@ -187,7 +187,7 @@ d. Identify and treat herniation (asymmetric or fixed/dilated pupil(s), or postu
 3. Monitor IV/IO site and discontinue if signs of extravasation.
 • Do NOT attempt to use hypertonic saline prophylactically to prevent herniation.
 • Hypertonic saline is NOT a resuscitative fluid.
-@@Tactical Field Care|8e-f|Open skull wound|bullet in head skull fracture brain showing pack
+@@Tactical Field Care|8e-f|Open skull wound|I can see his brain bullet in head skull fracture brain showing pack
 e. Penetrating TBI or open skull fractures are not automatically expectant casualties:
 1. Apply surface a dressing which prevents contaminants from entering the wound.
 2. If there is active bleeding from the wound or wound edges, apply hemostatic gauze to the surface and hold gentle pressure.
@@ -196,7 +196,7 @@ e. Penetrating TBI or open skull fractures are not automatically expectant casua
 3. Gentle low-pressure irrigation of gross contamination with saline or potable water is acceptable.
 4. Administer antibiotics per TCCC Guidelines in Section (12).
 f. Reassess neurologic status every 5-10 minutes to evaluate for worsening status.
-@@Tactical Field Care|9|Eye injury|eye shield eye hurt patch
+@@Tactical Field Care|9|Eye injury|something stuck in the eye fragment eyeball antibiotic for eye eye shield eye hurt patch
 9. Penetrating Eye Trauma
 • If a penetrating eye injury is noted or suspected:
 − Perform a rapid field test of visual acuity and document findings.
@@ -227,7 +227,7 @@ or
 − Esketamine 14 or 28 mg IN x 1.
 § Repeat doses q30 min prn.
 § Endpoints for Analgesia: Reduction of pain or development of nystagmus (rhythmic eye movement).
-@@Tactical Field Care|11c|Pain drugs: what to watch for|disarm nausea vomiting ondansetron benzodiazepine breathing slow after ketamine opioid
+@@Tactical Field Care|11c|Pain drugs: what to watch for|take weapon away after ketamine disarm nausea vomiting ondansetron benzodiazepine breathing slow after ketamine opioid
 c. Analgesia and sedation notes:
 1. Disarm and consider disconnecting communications equipment for casualties who are administered Ketamine.
 2. The goal of battlefield pain management is to achieve tolerable pain levels that preserve airway patency, respiratory drive, and mentation, rather than pursuing complete pain elimination or total sedation.
@@ -245,7 +245,7 @@ c. Analgesia and sedation notes:
 9. Co-administration of benzodiazepines with Ketamine or Esketamine is NOT recommended.
 10. Polypharmacy is not recommended; benzodiazepines should NOT be used in conjunction with opioid analgesia.
 11. If a casualty appears to be partially dissociated, it is safer to administer more ketamine than to use a benzodiazepine.
-@@Tactical Field Care|12|Antibiotics|infection antibiotic which dose cefadroxil ceftriaxone cephalexin
+@@Tactical Field Care|12|Antibiotics|cannot swallow open wound penetrating infection antibiotic which dose cefadroxil ceftriaxone cephalexin
 12. Antibiotics
 a. Antibiotics recommended for all open combat wounds and invasive procedures.
 b. If able to take PO meds:
@@ -253,7 +253,7 @@ b. If able to take PO meds:
 • OR Cephalexin 500mg PO every 6 hours (Alternative)
 c. If unable to take PO meds (shock, unconsciousness):
 • Ceftriaxone 2 gm IV/IO/IM once a day.
-@@Tactical Field Care|13a-b|Dress wounds; guts showing (evisceration)|belly open intestines bowel out stomach wound push back
+@@Tactical Field Care|13a-b|Dress wounds; guts showing (evisceration)|cover bandage wound belly open intestines bowel out stomach wound push back
 13. Inspect and dress known wounds.
 a. Inspect and dress known wounds.
 b. Abdominal evisceration – Control bleeding; rinse with clean (and warm if possible) fluid to reduce gross contamination. Hemorrhage control – apply combat gauze or CoTCCC recommended hemostatic dressing to uncontrolled bleeding. Cover exposed bowel with a moist, sterile dressing or sterile water-impermeable covering.
@@ -270,14 +270,14 @@ c. Sedation required (TCCC-Combat Paramedics/Providers): significant severe inju
 • Endpoints: procedural (dissociative) anesthesia
 • If an emergence phenomenon occurs, consider giving 0.5-2 mg IV/IO midazolam.
 • If continued dissociation is required, move to reference the Prolonged Casualty Care (PCC) analgesia and sedation guidelines.
-@@Tactical Field Care|14-15d|Burns: check and cover|burned skin face burn how big percent dressing
+@@Tactical Field Care|14-15d|Burns: check and cover|how do I dress burns arms chest burned skin face burn how big percent dressing
 14. Check for additional wounds.
 15. Burns.
 a. Assess and treat as a trauma casualty with burns and not burn casualty with injuries.
 b. Facial burns, especially those that occur in closed spaces, may be associated with inhalation injury. Aggressively monitor airway status and oxygen saturation in such casualties and consider early surgical airway for respiratory distress or oxygen desaturation.
 c. Estimate total body surface area (TBSA) burned to the nearest 10% using the Rule of Nines.
 d. Cover the burn area with dry, sterile dressings. For extensive burns (>20%), consider placing the casualty in the Heat-Reflective Shell or Blizzard Survival Blanket from the Hypothermia Prevention Kit in order to both cover the burned areas and prevent hypothermia.
-@@Tactical Field Care|15e|Burn fluids (Rule of Ten)|burn IV fluid rate how much
+@@Tactical Field Care|15e|Burn fluids (Rule of Ten)|burns over twenty percent fluids burn IV fluid rate how much
 e. Fluid resuscitation (USAISR Rule of Ten):
 1. If burns are greater than 20% of TBSA, fluid resuscitation should be initiated as soon as IV/IO access is established. Resuscitation should be initiated with Lactated Ringer’s, normal saline, or Hextend. If Hextend is used, no more than 1000 ml should be given, followed by Lactated Ringer’s or normal saline as needed.
 2. Initial IV/IO fluid rate is calculated as %TBSA x 10 ml/hr for adults weighing 40- 80 kg.
@@ -289,7 +289,7 @@ f. Analgesia in accordance with the TCCC Guidelines in Section (11) may be admin
 g. Prehospital antibiotic therapy is not indicated solely for burns, but antibiotics should be given per the TCCC guidelines in Section (12) if indicated to prevent infection in penetrating wounds.
 h. All TCCC interventions can be performed on or through burned skin in a burn casualty.
 i. Burn casualties are particularly susceptible to hypothermia. Extra emphasis should be placed on barrier heat loss prevention methods.
-@@Tactical Field Care|16-17|Splints; CPR|broken bone no pulse heart stopped dead CPR compressions
+@@Tactical Field Care|16-17|Splints; CPR|broken leg broken arm splint before moving check after splinting not breathing chest compressions after blast broken bone no pulse heart stopped dead CPR compressions
 16. Splint fractures and re-check pulses.
 17. Cardiopulmonary resuscitation (CPR).
 a. Resuscitation on the battlefield for victims of blast or penetrating trauma who have no pulse, no ventilations, and no other signs of life will not be successful and should not be attempted.
@@ -302,7 +302,7 @@ c. Communicate with the evacuation system (the Patient Evacuation Coordination C
 19. Documentation of Care.
 a. Document clinical assessments, treatments rendered, and changes in the casualty’s status on a TCCC Card (DD Form 1380).
 b. Forward documentation with the casualty to the next level of care.
-@@Tactical Field Care|20|Get ready for evacuation|litter straps package patient helicopter
+@@Tactical Field Care|20|Get ready for evacuation|before the helicopter comes litter straps package patient helicopter
 20. Prepare for Evacuation.
 a. Complete and secure the TCCC Card (DD 1380) to the casualty.
 b. Secure all loose ends of bandages and wraps.

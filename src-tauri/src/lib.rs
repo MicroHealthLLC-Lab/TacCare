@@ -476,14 +476,20 @@ fn can_think(app: &AppHandle) -> bool {
     vision_path(app).is_ok_and(|p| p.exists()) && vision_falls(app) < 2 && app.phone().info().ram_mb >= VISION_RAM_MB
 }
 
+/// The AI's plainer wording of a guideline passage. Off: over 160 questions it never used a
+/// number that was not there, and still told people not to pack a wound, because that is the
+/// rule for an open skull. No check of words or numbers catches that. See docs/CHAT.md.
+const WORDING: bool = false;
+
 /// Finds what the guidelines say. Decides by itself when they say nothing.
 #[tauri::command]
 async fn chat_find(app: AppHandle, question: String) -> Res<Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let f = taccare_guide::search(&question);
-        let quote = |n: usize| f.hits.iter().take(n).enumerate().map(|(i, h)| Quote { lead: if i == 0 { taccare_guide::lead(&question, h.passage) } else { String::new() }, cite: h.passage.cite(), title: h.passage.title.into(), text: h.passage.text.into() }).collect::<Vec<_>>();
+        let quote = |n: usize| f.hits.iter().take(n).map(|h| Quote { lead: taccare_guide::lead(&question, h.passage), cite: h.passage.cite(), title: h.passage.title.into(), text: h.passage.text.into() }).collect::<Vec<_>>();
         match f.verdict() {
-            taccare_guide::Verdict::Answer => Told { from: "guide".into(), text: String::new(), passages: quote(3), can_word: can_think(&app) },
+            taccare_guide::Verdict::Answer if f.clear() => Told { from: "guide".into(), text: String::new(), passages: quote(3), can_word: WORDING && can_think(&app) },
+            taccare_guide::Verdict::Answer => Told { from: "pick".into(), text: "Which of these do you mean?".into(), passages: quote(3), can_word: false },
             taccare_guide::Verdict::NotMentioned => Told { from: "near".into(), text: format!("The TCCC guidelines do not cover \u{201c}{}\u{201d}. Ask a medic.", f.missing()), passages: vec![], can_word: false },
             taccare_guide::Verdict::No if f.closeness >= 0.585 => Told { from: "near".into(), text: "I could not match that to the TCCC guidelines. These parts are closest.".into(), passages: quote(3), can_word: false },
             taccare_guide::Verdict::No => Told { from: "no".into(), text: taccare_core::ask::NOT_THERE.into(), ..Default::default() },
