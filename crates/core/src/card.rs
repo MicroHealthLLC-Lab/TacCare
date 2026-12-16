@@ -188,7 +188,7 @@ impl Card {
                 }
                 Body::Closed => c.closed = true,
                 Body::Reopened => c.closed = false,
-                Body::Void { .. } | Body::Confirm { .. } => {}
+                Body::Void { .. } | Body::Confirm { .. } | Body::Handover { .. } => {}
             }
         }
         c

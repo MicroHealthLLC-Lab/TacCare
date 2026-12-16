@@ -7,6 +7,7 @@ Offline-first casualty documentation for Tactical Combat Casualty Care, on iPhon
 | Part | What it does |
 |---|---|
 | `crates/core` | Record model, card, timers, roster parser, dictation parser, ID reader, MIST and QR handoff, FHIR mapping. No I/O; runs on the phone, in WebAssembly and in tests. |
+| `crates/link` | Encrypted hand-off between two phones: one-time code or QR key, records and photos both ways. Moves over whatever byte channel the phone gives it. |
 | `crates/store` | Encrypted storage: PIN and hardware-bound keys, locked capture, offload, emergency wipe. |
 | `crates/speech` | On-device dictation with OpenAI whisper-tiny. |
 | `crates/sync` | FHIR R4 sync, up and down. Tested against HAPI FHIR and Blaze. SimplR needs a change first: see `docs/SIMPLR.md`. |
@@ -27,6 +28,16 @@ Android 10 or later, 64-bit, 6 GB of memory or more. Download the APK from this 
 - Screenshots are blocked on purpose.
 
 There is no iPhone download yet: it needs an Apple developer team to sign it. The iPhone app is built and opened on Apple's simulator on every push.
+
+## Hand a casualty to another phone
+
+Menu, **Hand off**. On the other phone, **Receive a casualty**, then scan the code, or pick the phone in the list and type its 6 digits. Records and photos go over Bluetooth, encrypted, with no network, and care added later comes back the same way. The radio is on only while that screen is open. Android phones can also be held back to back.
+
+Tested between two Android emulators. Not yet tested on real phones, and the iPhone side has only been compiled: the simulator has no Bluetooth.
+
+## Planned
+
+**Chat** and **Walk me through**: [docs/CHAT.md](docs/CHAT.md).
 
 ## Test
 

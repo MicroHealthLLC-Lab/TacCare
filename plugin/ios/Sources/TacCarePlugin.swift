@@ -20,6 +20,9 @@ struct MsArgs: Decodable { let ms: Int }
 struct SeeArgs: Decodable { let jpeg: String; let codes: Bool? }
 struct PdfArgs: Decodable { let pdf: String }
 struct ShareArgs: Decodable { let name: String; let mime: String; let data: String }
+struct HostArgs: Decodable { let tag: String; let number: String }
+struct TextArgs: Decodable { let text: String }
+struct LineArgs: Decodable { let id: Int?; let ms: Int?; let data: String? }
 struct PathArgs: Decodable { let path: String }
 struct AskArgs: Decodable { let jpeg: String; let prompt: String }
 struct HandlerArgs: Decodable { let handler: Channel }
@@ -301,6 +304,26 @@ class TacCarePlugin: Plugin {
       invoke.resolve(["barcodes": c, "lines": l])
     }
   }
+
+  // MARK: other phones
+
+  private lazy var radio = Radio()
+  private let link = DispatchQueue(label: "taccare.link", qos: .userInitiated, attributes: .concurrent)
+  private func net(_ invoke: Invoke, _ f: @escaping () throws -> JsonObject) {
+    link.async { do { invoke.resolve(try f()) } catch { invoke.reject((error as? RadioFault)?.words ?? "Bluetooth failed.") } }
+  }
+  // Tapping phones is not offered here: an iPhone cannot act as a tag.
+  @objc public func linkReady(_ invoke: Invoke) throws { net(invoke) { ["state": self.radio.state(), "nfc": false] } }
+  @objc public func linkHost(_ invoke: Invoke) throws { let a = try invoke.parseArgs(HostArgs.self); net(invoke) { ["psm": try self.radio.host(a.tag, a.number)] } }
+  @objc public func linkOffer(_ invoke: Invoke) throws { invoke.resolve() }
+  @objc public func linkKnock(_ invoke: Invoke) throws { let a = try invoke.parseArgs(LineArgs.self); net(invoke) { ["id": self.radio.knock(a.ms ?? 500)] } }
+  @objc public func linkFind(_ invoke: Invoke) throws { net(invoke) { try self.radio.find(); return [:] } }
+  @objc public func linkFound(_ invoke: Invoke) throws { net(invoke) { ["beacons": self.radio.found(), "ticket": ""] } }
+  @objc public func linkJoin(_ invoke: Invoke) throws { let a = try invoke.parseArgs(TextArgs.self); net(invoke) { ["id": try self.radio.join(a.text)] } }
+  @objc public func linkRead(_ invoke: Invoke) throws { let a = try invoke.parseArgs(LineArgs.self); net(invoke) { ["data": self.radio.read(a.id ?? 0, a.ms ?? 0)?.base64EncodedString() ?? ""] } }
+  @objc public func linkWrite(_ invoke: Invoke) throws { let a = try invoke.parseArgs(LineArgs.self); net(invoke) { try self.radio.write(a.id ?? 0, Data(base64Encoded: a.data ?? "") ?? Data()); return [:] } }
+  @objc public func linkClose(_ invoke: Invoke) throws { let a = try invoke.parseArgs(LineArgs.self); net(invoke) { self.radio.close(a.id ?? 0); return [:] } }
+  @objc public func linkStop(_ invoke: Invoke) throws { net(invoke) { self.radio.stop(); return [:] } }
 
   // MARK: photo model
 

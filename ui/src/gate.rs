@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use crate::talk::Dictate;
 use taccare_core::api::Profile;
 use taccare_core::spoken::Say;
+use taccare_core::Identity;
 use taccare_core::content::{ROLES, SERVICE_NAMES};
 use wasm_bindgen::JsCast;
 
@@ -45,7 +46,37 @@ pub fn ProfileFields(p: RwSignal<Profile>, #[prop(optional)] tried: RwSignal<boo
     let service = Signal::derive(move || p.with(|p| SERVICE_NAMES.iter().find(|r| r.0 == p.service).map_or(String::new(), |r| r.1.into())));
     let one = |v: Vec<String>| v.into_iter().next().unwrap_or_default();
     let no_name = move || tried.get() && p.with(|p| p.name.trim().is_empty());
+    let scan = RwSignal::new(false);
+    let read = RwSignal::new(String::new());
+    let fill = Callback::new(move |i: Identity| {
+        let mut got = vec![];
+        p.update(|p| {
+            if let Some(l) = &i.last {
+                p.name = i.first.as_ref().map_or(l.clone(), |f| format!("{l}, {f}"));
+                got.push("name");
+            }
+            if let Some(x) = i.last4.clone() {
+                p.last4 = x;
+                got.push("last 4");
+            }
+            if let Some(s) = i.service.clone().filter(|s| SERVICE_NAMES.iter().any(|n| n.0 == s)) {
+                p.service = s;
+                got.push("service");
+            }
+        });
+        read.set(match got.len() {
+            0 => "That was read, but your name is not on that side. Try the other side, or type it.".into(),
+            _ => format!("Filled in your {}. Check it, then add the rest.", got.join(", ")),
+        });
+        scan.set(false);
+    });
     view! {
+        {move || if scan.get() {
+            view! { <crate::lens::ScanMe done=fill close=Callback::new(move |()| scan.set(false))/> }.into_any()
+        } else {
+            view! { <button class="scan-me" on:click=move |_| { read.set(String::new()); scan.set(true) }>{icon("scan")}<span><b>"Scan my ID or dog tags"</b><small>"Fills in what it can"</small></span></button> }.into_any()
+        }}
+        {move || Some(read.get()).filter(|r| !r.is_empty()).map(|r| view! { <p class="read-note" role="status">{r}</p> })}
         <div class="name-row">
             <div class="voiced"><label class="field"><span>"Your name"</span><input type="text" autocomplete="off" autocapitalize="characters" enterkeyhint="done" placeholder="Last, First" class:bad=no_name aria-invalid=move || no_name().to_string() prop:value=move || p.with(|p| p.name.clone())
                 on:keydown=move |e| if e.key() == "Enter" { let _ = e.target().unwrap().unchecked_into::<web_sys::HtmlElement>().blur(); }

@@ -121,6 +121,50 @@ impl<R: Runtime> Phone<R> {
         let _ = self.call::<Value>("onLowMemory", json!({"handler": handler}));
     }
 
+    // ---- other phones: plain byte pipes, see crates/link for what goes through them ----
+
+    /// "ready", "off", "denied" or "no", and whether NFC is on.
+    pub fn link_ready(&self) -> (String, bool) {
+        let v = self.call::<Value>("linkReady", json!({})).unwrap_or_default();
+        (v["state"].as_str().unwrap_or("no").to_string(), v["nfc"] == true)
+    }
+    /// Starts listening and announcing. Returns the channel number.
+    pub fn link_host(&self, tag: u32, number: u16) -> Result<u16, Fail> {
+        self.call::<Value>("linkHost", json!({"tag": format!("{tag:08x}"), "number": format!("{number:04x}")})).map(|v| v["psm"].as_u64().unwrap_or(0) as u16)
+    }
+    pub fn link_offer(&self, ticket: &str) {
+        let _ = self.call::<Value>("linkOffer", json!({"text": ticket}));
+    }
+    pub fn link_knock(&self, ms: u64) -> Option<i64> {
+        self.call::<Value>("linkKnock", json!({"ms": ms})).ok().and_then(|v| v["id"].as_i64()).filter(|i| *i > 0)
+    }
+    pub fn link_find(&self) -> Result<(), Fail> {
+        self.call::<Value>("linkFind", json!({})).map(|_| ())
+    }
+    /// Beacons nearby as hex, nearest first, and the text of a phone that was just tapped.
+    pub fn link_found(&self) -> (Vec<String>, Option<String>) {
+        let v = self.call::<Value>("linkFound", json!({})).unwrap_or_default();
+        (v["beacons"].as_array().map(|a| a.iter().filter_map(|b| b.as_str().map(String::from)).collect()).unwrap_or_default(), v["ticket"].as_str().filter(|t| !t.is_empty()).map(String::from))
+    }
+    pub fn link_join(&self, tag: u32) -> Result<i64, Fail> {
+        self.call::<Value>("linkJoin", json!({"text": format!("{tag:08x}")})).map(|v| v["id"].as_i64().unwrap_or(0))
+    }
+    /// Empty when the link is down or nothing came in time.
+    pub fn link_read(&self, id: i64, ms: u64) -> Vec<u8> {
+        use base64::{engine::general_purpose::STANDARD as B, Engine};
+        self.call::<Value>("linkRead", json!({"id": id, "ms": ms})).ok().and_then(|v| B.decode(v["data"].as_str()?).ok()).unwrap_or_default()
+    }
+    pub fn link_write(&self, id: i64, d: &[u8]) -> Result<(), Fail> {
+        use base64::{engine::general_purpose::STANDARD as B, Engine};
+        self.call::<Value>("linkWrite", json!({"id": id, "data": B.encode(d)})).map(|_| ())
+    }
+    pub fn link_close(&self, id: i64) {
+        let _ = self.call::<Value>("linkClose", json!({"id": id}));
+    }
+    pub fn link_stop(&self) {
+        let _ = self.call::<Value>("linkStop", json!({}));
+    }
+
     /// Err("permission") means the person has not been asked yet.
     pub fn mic_start(&self) -> Result<(), Fail> {
         self.call::<Value>("micStart", json!({})).map(|_| ())

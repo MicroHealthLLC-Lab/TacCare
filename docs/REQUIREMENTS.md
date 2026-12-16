@@ -481,6 +481,7 @@ Designed for links that appear for seconds and vanish.
 | ID | Requirement |
 |---|---|
 | HND-1 | Show a QR code holding the essential record (identity, mechanism, injuries, treatments with times, last vitals). The receiver scans it and continues the same casualty. |
+| HND-6 | Send one casualty or all open ones, with photos, to one or more nearby phones over Bluetooth, encrypted with a one-time QR key or 6-digit code. Both timelines record who handed over to whom. |
 | HND-2 | Full transfer with photos over an encrypted device-to-device link, when radio silence is off. |
 | HND-3 | A MIST summary can be read aloud in under 30 seconds. |
 
@@ -569,6 +570,7 @@ Existing behavior to change: the applock plugin demands an online sign-in after 
 | 4 | FHIR sync both ways, roster from server and between phones, offload, radio silence | Survives a link cut at every step with no loss and no duplicates |
 | 5 | Photo AI | Meets the wrong-suggestion limit; otherwise it ships switched off |
 | 6 | Tablet and foldable layouts finished, field trial, security authorization evidence | User acceptance by medics |
+| 7 | Chat and Walk me through, see [CHAT.md](CHAT.md) | The checks in CHAT.md, section 8 |
 
 Tablet and foldable layouts are built responsively from Milestone 1; Milestone 6 is the finishing pass.
 

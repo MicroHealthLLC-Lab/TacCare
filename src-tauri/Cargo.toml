@@ -21,6 +21,7 @@ inspect = ["tauri/devtools"]
 [dependencies]
 taccare-core = { path = "../crates/core" }
 taccare-store = { path = "../crates/store" }
+taccare-link = { path = "../crates/link" }
 taccare-sync = { path = "../crates/sync" }
 taccare-speech = { path = "../crates/speech" }
 tauri-plugin-taccare = { path = "../plugin" }

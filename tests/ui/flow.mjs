@@ -19,5 +19,5 @@ try {
   await p.getByText("TEST-ADAMS, JORDAN").first().waitFor(); console.log("ok  roster import fills the card");
   const mic = btn(p, /Hold to talk/); await mic.dispatchEvent("pointerdown"); await p.waitForTimeout(800); await mic.dispatchEvent("pointerup"); await p.locator(".unsure-row").first().waitFor();
   assert.match(await p.locator("body").innerText(), /to confirm/); await btn(p, "Confirm all").click(); assert.doesNotMatch(await p.locator("body").innerText(), /\d+ to confirm/); console.log("ok  dictation waits for confirmation");
-  await btn(p, "Menu").click(); await btn(p, /^Hand off/).click(); assert.match(await p.locator(".sheet").innerText(), /right leg/i); assert.deepEqual(p.errors, []); console.log("ok  handoff\nPASS");
+  await btn(p, "Menu").click(); await btn(p, /^Hand off/).click(); await p.locator(".or-code .code").waitFor(); await btn(p, "MIST", true).click(); assert.match(await p.locator(".sheet").innerText(), /right leg/i); assert.deepEqual(p.errors, []); console.log("ok  handoff\nPASS");
 } catch (e) { console.log("FAIL", e.message.slice(0, 800)); process.exitCode = 1; } finally { await b.close(); s.close(); }

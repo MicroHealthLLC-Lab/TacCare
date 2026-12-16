@@ -81,11 +81,11 @@ fn Menu() -> impl IntoView {
     view! {
         <div class="list">
             {has.then(|| view! {
-                <button on:click=go(Sheet::Handoff)>{icon("send")}<span>"Hand off this casualty"<small>"MIST, QR code, PDF, copy to paper"</small></span></button>
+                <button on:click=go(Sheet::Handoff)>{icon("send")}<span>"Hand off this casualty"<small>"To another phone, MIST, PDF, paper"</small></span></button>
                 <button on:click=go(Sheet::Timeline)>{icon("clock")}<span>"Timeline"<small>"Every entry, with who and when"</small></span></button>
                 <button on:click=move |_| { let closed = a.card.with_untracked(|c| c.closed); a.record(if closed { Body::Reopened } else { Body::Closed }); a.sheet.set(None) }>{icon("done")}<span>{if a.card.with_untracked(|c| c.closed) { "Reopen this card" } else { "Close this card" }}<small>"A closed card can be removed from the phone after it syncs"</small></span></button>
             })}
-            <button on:click=go(Sheet::Receive)>{icon("receive")}<span>"Receive a casualty"<small>"Scan another phone's code"</small></span></button>
+            <button on:click=go(Sheet::Receive)>{icon("receive")}<span>"Receive a casualty"<small>"Scan, tap or pick a phone nearby"</small></span></button>
             {move || { let closed: Vec<_> = a.recs.with(|r| r.iter().filter_map(|r| { let c = Card::build(&r.events); c.closed.then(|| (r.id.clone(), r.number, c.identity.display())) }).collect()); (!closed.is_empty()).then(|| view! {
                 <h3>"Closed cards"</h3>{closed.into_iter().map(|(id, n, name)| view! { <button on:click=move |_| { a.cur.set(Some(id.clone())); a.sheet.set(None) }>{format!("C{n} {}", name.unwrap_or_else(|| "Unidentified".into()))}</button> }).collect_view()}
             }) }}

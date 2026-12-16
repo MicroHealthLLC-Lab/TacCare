@@ -178,6 +178,7 @@ pub fn describe(b: &Body) -> String {
         Body::Confirm { .. } => "Entry confirmed".into(),
         Body::Claim { by } => format!("Claimed by {}", by.name),
         Body::Closed => "Card closed".into(),
+        Body::Handover { from, to } => format!("Handed over from {} to {}", from.called(), to.called()),
         Body::Reopened => "Card reopened".into(),
     }
 }

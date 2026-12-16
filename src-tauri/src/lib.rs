@@ -1,4 +1,5 @@
 //! The app shell: owns the encrypted store and answers the screens.
+mod link;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +24,7 @@ pub struct App {
     eyes: Mutex<Eyes>,
     /// One photo at a time.
     looking: Mutex<()>,
+    link: link::Link,
 }
 
 /// The photo model as the app sees it. The model itself lives in the phone plugin.
@@ -650,7 +652,7 @@ pub fn run() {
             look_test(app.handle().clone());
             let speech = Arc::new(Mutex::new(Ears::default()));
             let quiet = Arc::new(AtomicBool::new(prefs(&store).radio_silent));
-            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default(), eyes: Default::default(), looking: Default::default() });
+            app.manage(App { store: Arc::new(Mutex::new(store)), device, speech: speech.clone(), quiet, syncing: Default::default(), eyes: Default::default(), looking: Default::default(), link: Default::default() });
             // try_lock: never take the model away from a transcription in progress.
             let idle = speech.clone();
             let handle = app.handle().clone();
@@ -678,7 +680,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test
+            boot, setup, unlock, unlock_bio, set_bio, bio_state, bio_enroll, change_pin, lock, capture_done, restore, people_search, casualties, new_casualty, append, merge, secret_get, secret_put, prefs_put, wipe, photo_add, photo_get, stubs, usage, offload_now, recognize, read_pdf, haptic, share_template, models, install_vision, describe_photo, mic_start, mic_level, mic_stop, transcribe, export_pdf, sync_now, sync_test, link::give_start, link::give_state, link::take_start, link::take_state, link::take_join, link::link_stop
         ])
         .run(tauri::generate_context!())
         .expect("TacCare could not start");

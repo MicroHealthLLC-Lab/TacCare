@@ -26,6 +26,17 @@ pub struct Author {
     pub verified: bool,
 }
 
+impl Author {
+    /// "SMITH, JO (medic)", or what little is known.
+    pub fn called(&self) -> String {
+        let name = if self.name.trim().is_empty() { "someone" } else { self.name.trim() };
+        match self.role.trim() {
+            "" | "Other" | "other" => name.to_string(),
+            r => format!("{name} ({r})"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     pub id: String,
@@ -349,4 +360,6 @@ pub enum Body {
     Claim { by: Author },
     Closed,
     Reopened,
+    /// Care passed from one person to the next, phone to phone.
+    Handover { from: Author, to: Author },
 }

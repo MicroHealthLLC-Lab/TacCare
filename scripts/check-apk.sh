@@ -7,6 +7,8 @@ info=$("$tools/aapt2" dump badging "$apk")
 grep -q "name='com.microhealth.taccare'.*versionName='$want'" <<< "$info" || no "not TacCare $want"
 ! grep -q application-debuggable <<< "$info" || no "debuggable"
 [ "$(unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sort -u)" = lib/arm64-v8a/ ] || no "not arm64 only"
+# Location: only Android 10 and 11, which cannot find Bluetooth phones without it.
+info=$(sed "/ACCESS_FINE_LOCATION.*maxSdkVersion='30'/d" <<< "$info")
 for p in RECEIVE_BOOT_COMPLETED WAKE_LOCK FOREGROUND_SERVICE ACCESS_FINE_LOCATION READ_PHONE_STATE AD_ID; do ! grep -q "permission.*$p" <<< "$info" || no "asks for $p"; done
 # Speech is slower without the dot-product instructions.
 dump=$(ls "$NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-objdump); tmp=$(mktemp -d); unzip -qo "$apk" lib/arm64-v8a/libtaccare_lib.so -d "$tmp"

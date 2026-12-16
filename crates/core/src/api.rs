@@ -144,3 +144,36 @@ pub struct Said {
     pub text: String,
     pub sure: bool,
 }
+
+/// The hand-off screen, as the app sees it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Giving {
+    /// "starting", "ready", "off", "denied", "no" or "failed"
+    pub state: String,
+    pub error: Option<String>,
+    pub name: String,
+    pub code: String,
+    pub ticket: String,
+    pub nfc: bool,
+    pub takers: Vec<Taker>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Taker {
+    pub name: String,
+    pub words: String,
+    pub done: bool,
+    pub failed: bool,
+}
+/// The receive screen.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Taking {
+    pub state: String,
+    pub error: Option<String>,
+    pub nfc: bool,
+    /// Phones that are handing off nearby: tag and name.
+    pub near: Vec<(u32, String)>,
+    /// Set while a hand-off runs.
+    pub busy: Option<String>,
+    /// The casualties received. The first one is opened.
+    pub done: Vec<String>,
+}

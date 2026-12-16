@@ -51,7 +51,10 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
                 }
             }
             "bio_state" => json!("none"),
-            "bio_enroll" => Value::Null,
+            "give_start" | "take_start" | "take_join" | "link_stop" => Value::Null,
+            "give_state" => json!(taccare_core::api::Giving { state: "ready".into(), name: "Phone 27".into(), code: "481902".into(), ticket: "TC2/q83vASNFZ4k/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8".into(), nfc: true, ..Default::default() }),
+            "take_state" => json!(taccare_core::api::Taking { state: "ready".into(), nfc: true, near: vec![(7, "Phone 27".into())], ..Default::default() }),
+            "bio_enroll" => return Err("Adding a fingerprint needs the phone app.".into()),
             "lock" => {
                 d.open = false;
                 d.since_lock.clear();

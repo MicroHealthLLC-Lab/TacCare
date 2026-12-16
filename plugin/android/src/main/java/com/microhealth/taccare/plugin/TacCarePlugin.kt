@@ -47,6 +47,9 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.PermissionState
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
@@ -76,6 +79,9 @@ class ShareProvider : FileProvider()
 @InvokeArg class ShareArgs { lateinit var name: String; lateinit var mime: String; lateinit var data: String }
 @InvokeArg class HandlerArgs { lateinit var handler: Channel }
 @InvokeArg class MicArgs { var keep: Boolean = true }
+@InvokeArg class HostArgs { lateinit var tag: String; lateinit var number: String }
+@InvokeArg class TextArgs { lateinit var text: String }
+@InvokeArg class LineArgs { var id: Int = 0; var ms: Long = 0; var data: String = "" }
 @InvokeArg class PathArgs { lateinit var path: String }
 @InvokeArg class AskArgs { lateinit var jpeg: String; lateinit var prompt: String }
 
@@ -83,7 +89,11 @@ private const val DEVICE = "taccare.device"
 private const val BIO = "taccare.bio"
 private const val AES = "AES/GCM/NoPadding"
 
-@TauriPlugin
+@TauriPlugin(permissions = [
+  Permission(strings = ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_ADVERTISE", "android.permission.BLUETOOTH_CONNECT"], alias = "nearby"),
+  // Android 10 and 11 tie finding Bluetooth devices to this one.
+  Permission(strings = [Manifest.permission.ACCESS_FINE_LOCATION], alias = "place"),
+])
 class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
   private val keys: KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
   private val work = Executors.newSingleThreadExecutor()
@@ -321,6 +331,40 @@ class TacCarePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   // ---- photo model ----
+
+  // ---- other phones ----
+
+  private val radio by lazy { Radio(activity) }
+  private val tap by lazy { Tap(activity) }
+  private val link = Executors.newCachedThreadPool()
+  private fun net(invoke: Invoke, f: () -> JSObject) = link.execute { try { invoke.resolve(f()) } catch (e: SecurityException) { invoke.reject("Allow Nearby devices for TacCare in the phone's settings.", "denied") } catch (e: Exception) { invoke.reject(e.message ?: "Bluetooth failed.") } }
+
+  /** Asks for what Bluetooth needs. Answers ready, off, denied or no. */
+  @Command
+  fun linkReady(invoke: Invoke) {
+    val alias = if (Build.VERSION.SDK_INT >= 31) "nearby" else "place"
+    if (getPermissionState(alias) == PermissionState.GRANTED) linkState(invoke) else requestPermissionForAlias(alias, invoke, "linkAsked")
+  }
+  @PermissionCallback
+  fun linkAsked(invoke: Invoke) {
+    val alias = if (Build.VERSION.SDK_INT >= 31) "nearby" else "place"
+    if (getPermissionState(alias) == PermissionState.GRANTED) linkState(invoke) else invoke.resolve(JSObject().put("state", "denied"))
+  }
+  private fun linkState(invoke: Invoke) {
+    val s = radio.state()
+    if (s == "off") runCatching { activity.startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+    invoke.resolve(JSObject().put("state", s).put("nfc", tap.ready()))
+  }
+  @Command fun linkHost(invoke: Invoke) { val a = invoke.parseArgs(HostArgs::class.java); net(invoke) { JSObject().put("psm", radio.host(a.tag, a.number)) } }
+  @Command fun linkOffer(invoke: Invoke) { val a = invoke.parseArgs(TextArgs::class.java); net(invoke) { tap.offer(a.text); JSObject() } }
+  @Command fun linkKnock(invoke: Invoke) { val a = invoke.parseArgs(LineArgs::class.java); net(invoke) { JSObject().put("id", radio.knock(a.ms)) } }
+  @Command fun linkFind(invoke: Invoke) = net(invoke) { radio.find(); tap.listen(); JSObject() }
+  @Command fun linkFound(invoke: Invoke) = net(invoke) { JSObject().put("beacons", JSArray(radio.found())).put("ticket", tap.tapped() ?: "") }
+  @Command fun linkJoin(invoke: Invoke) { val a = invoke.parseArgs(TextArgs::class.java); net(invoke) { JSObject().put("id", radio.join(a.text)) } }
+  @Command fun linkRead(invoke: Invoke) { val a = invoke.parseArgs(LineArgs::class.java); net(invoke) { JSObject().put("data", radio.read(a.id, a.ms)?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: "") } }
+  @Command fun linkWrite(invoke: Invoke) { val a = invoke.parseArgs(LineArgs::class.java); net(invoke) { radio.write(a.id, Base64.decode(a.data, Base64.NO_WRAP)); JSObject() } }
+  @Command fun linkClose(invoke: Invoke) { val a = invoke.parseArgs(LineArgs::class.java); net(invoke) { radio.close(a.id); JSObject() } }
+  @Command fun linkStop(invoke: Invoke) = net(invoke) { radio.stop(); tap.stop(); JSObject() }
 
   // Speech straight from the phone's recognition microphone. The web view's own capture is
   // tuned for calls, and what it does to a voice makes the speech model guess.
