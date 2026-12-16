@@ -8,6 +8,10 @@ grep -q "name='com.microhealth.taccare'.*versionName='$want'" <<< "$info" || no 
 ! grep -q application-debuggable <<< "$info" || no "debuggable"
 [ "$(unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sort -u)" = lib/arm64-v8a/ ] || no "not arm64 only"
 for p in RECEIVE_BOOT_COMPLETED WAKE_LOCK FOREGROUND_SERVICE ACCESS_FINE_LOCATION READ_PHONE_STATE AD_ID; do ! grep -q "permission.*$p" <<< "$info" || no "asks for $p"; done
+# Speech is slower without the dot-product instructions.
+dump=$(ls "$NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-objdump); tmp=$(mktemp -d); unzip -qo "$apk" lib/arm64-v8a/libtaccare_lib.so -d "$tmp"
+[ "$("$dump" -d --mattr=+dotprod "$tmp/lib/arm64-v8a/libtaccare_lib.so" | grep -cE '\b[su]dot\b')" -gt 50 ] || no "built without the fast speech instructions"
+rm -rf "$tmp"
 "$tools/apksigner" verify "$apk" || no "signature"
 ! "$tools/apksigner" verify --print-certs "$apk" | grep -q 'CN=Android Debug' || no "signed with the shared debug key"
 "$tools/zipalign" -c -P 16 4 "$apk" || no "not aligned for 16 KB pages"

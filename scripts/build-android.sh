@@ -19,6 +19,12 @@ export CMAKE_TOOLCHAIN_FILE_x86_64_linux_android=$PWD/scripts/ndk/x86_64/android
 export ANDROID_NDK_ROOT=$NDK_HOME ANDROID_NDK=$NDK_HOME GGML_NATIVE=OFF
 # The fast instructions for speech. crates/speech checks for them before it starts.
 [ "$target" != aarch64 ] || export GGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
+# Cargo does not notice that these flags changed, and would keep the old, slow copy.
+mark=src-tauri/target/.speech-flags-$target
+if [ "$(cat "$mark" 2>/dev/null)" != "${GGML_CPU_ARM_ARCH:-none}" ]; then
+  case $target in aarch64|x86_64) (cd src-tauri && cargo clean -p whisper-rs-sys --target "$target-linux-android" --release; cargo clean -p whisper-rs-sys --target "$target-linux-android") ;; esac
+  mkdir -p src-tauri/target; echo "${GGML_CPU_ARM_ARCH:-none}" > "$mark"
+fi
 host=$(echo "$NDK_HOME"/toolchains/llvm/prebuilt/*)
 args="--sysroot=$host/sysroot -I$(echo "$host"/lib/clang/*/include)"
 export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=$args BINDGEN_EXTRA_CLANG_ARGS_x86_64_linux_android=$args
