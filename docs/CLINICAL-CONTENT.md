@@ -137,3 +137,7 @@ A fixed word list turns speech into fields. No language model is involved, so th
 2. The card's drug examples (fentanyl, morphine, moxifloxacin, ertapenem) do not match the 2026 drug lists. Confirm that 2026 drugs lead the quick picks.
 3. Terminology codes (SNOMED CT, RxNorm, LOINC) must each be verified. SimplR EHR lists TCCC-specific items as having no published code.
 4. Confirm truncal tourniquet, SGA and finger thoracostomy wording by role.
+
+## Next steps and evacuation category
+
+The rules are in `crates/core/src/advice.rs`, one per entry with its guideline section, and the category table is in [AI.md](AI.md) section 4. Sources: TCCC Guidelines 01 May 2026, Supplement A (Triage in TCCC), Ranger Medic Handbook 2025 page 28. **A clinician has not reviewed them.**

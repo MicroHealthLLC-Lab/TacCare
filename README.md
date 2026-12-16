@@ -24,7 +24,7 @@ Android 10 or later, 64-bit, 6 GB of memory or more. Download the APK from this 
 - Open with a face or fingerprint: the switch is on the home screen, on the lock screen, and in Settings, Security. The PIN always works too. Android face unlock counts only on phones where Android rates it as strong.
 - Light, dark, blackout, or match the phone: Settings, Display.
 - The built-in list of units is a starter list, not an official source. A unit you add is spelled the same way as the rest.
-- Photo descriptions need one 2.5 GB download over Wi-Fi: Menu, Settings, About.
+- The AI (Gemma 4 E2B) is one 2.5 GB download over Wi-Fi: Menu, Settings, AI. It describes photos, reads ID cards and dog tags, finds what matters in notes, understands unclear questions and sorts out roster columns. Everything else works without it.
 - Screenshots are blocked on purpose.
 
 There is no iPhone download yet: it needs an Apple developer team to sign it. The iPhone app is built and opened on Apple's simulator on every push.
@@ -34,6 +34,12 @@ There is no iPhone download yet: it needs an Apple developer team to sign it. Th
 Menu, **Hand off**. On the other phone, **Receive a casualty**, then scan the code, or pick the phone in the list and type its 6 digits. Records and photos go over Bluetooth, encrypted, with no network, and care added later comes back the same way. The radio is on only while that screen is open. Android phones can also be held back to back.
 
 Tested between two Android emulators. Not yet tested on real phones, and the iPhone side has only been compiled: the simulator has no Bluetooth.
+
+## What to do next
+
+A line under the casualty's name says what TCCC calls for next. Tap it for the whole list, each with its reason and guideline section, and for a suggested evacuation category. One tap records a step as done. These come from written rules, not from the AI, and a clinician has not approved them yet: **training use only.**
+
+**Find a record** (the magnifier at the top) searches every casualty on the phone by name, number, unit, injury or treatment. Scan an ID card or dog tag and TacCare opens that person's record, or starts one.
 
 ## Chat and Walk me through
 

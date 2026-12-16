@@ -158,6 +158,8 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
             "ai_columns" => json!({a["cols"][0][0].to_string(): "Unit"}),
             "ai_id" => json!(taccare_core::ai::IdRead { identity: Identity { last: Some("TEST-ADAMS".into()), first: Some("JORDAN".into()), dod_id: Some("9999900001".into()), blood: Some("O+".into()), ..Default::default() }, source: "Dog tag, read by the AI".into(), check: vec!["dod_id".into()], ai: true, strong: false }),
             "sync_now" | "sync_test" => json!(SyncReport { message: "Sync needs the phone app.".into(), ..Default::default() }),
+            // Tests say other things through window.__said.
+            "transcribe" if said().is_some() => json!({"text": said(), "sure": true}),
             "transcribe" => json!({"text": "Gunshot wound right thigh, tourniquet right leg fourteen thirty-two, ketamine fifty IN, pulse one-twenty, he's responding to voice", "sure": true}),
             "recognize" if ai() => json!(Seen { lines: ["TEST-ADAMS", "JORDAN A", "O POS"].map(|t| Line { text: t.into(), ..Default::default() }).to_vec(), ..Default::default() }),
             "recognize" => json!(Seen::default()),
@@ -168,4 +170,8 @@ fn demo(cmd: &str, a: Value) -> Result<Value, String> {
             _ => Value::Null,
         })
     })
+}
+
+fn said() -> Option<String> {
+    js_sys::Reflect::get(&web_sys::window()?.into(), &"__said".into()).ok()?.as_string()
 }

@@ -393,3 +393,5 @@ dl div { border-bottom: 2px solid var(--rule); padding: 8px 2px; } dt { color: v
 .crop.id { max-height: 26vh; } .reading { font-weight: 600; margin: 8px 0; color: var(--soft); } .reading.on { color: var(--ink); } .field.unsure input { border-color: var(--amber); border-width: 3px; } .field span em { font-style: normal; font-weight: 700; margin-left: 8px; background: var(--amber); color: var(--on-amber); border-radius: 6px; padding: 0 6px; }
 .seg.tabs { grid-template-columns: repeat(4, 1fr); } .seg.tabs button { padding: 0 2px; } .seg.tabs button:last-child { grid-column: span 2; }
 .uses { display: grid; gap: 10px; } .uses dt { font-weight: 700; } .uses dd { margin: 0; line-height: 1.35; }
+.inline + .seg { margin-top: 12px; }
+.confirm.stick + .grid2 { margin-top: 26px; }

@@ -155,8 +155,20 @@ pub fn read(note: &str) -> Vec<Finding> {
 /// What all the notes say now, and when each was noted. Of two that disagree the newest counts.
 pub fn standing(notes: &[(String, Ms, String, bool)]) -> Vec<(Finding, Ms)> {
     let mut out: Vec<(Finding, Ms)> = Vec::new();
+    // Places that bleed, where the notes name them. One that stopped does not speak for the rest.
+    let mut wet: Vec<String> = vec![];
     for (_, at, text, _) in notes {
+        let place = text.split_once(": ").filter(|(h, _)| matches!(*h, "Heavy bleeding" | "Bleeding stopped")).map(|p| p.1.trim().to_lowercase());
         for f in read(text) {
+            match (f, &place) {
+                (Finding::Bleeding, Some(p)) if !wet.contains(p) => wet.push(p.clone()),
+                (Finding::BleedingStopped, Some(p)) => {
+                    wet.retain(|w| w != p);
+                    if !wet.is_empty() { continue }
+                }
+                (Finding::BleedingStopped, None) => wet.clear(),
+                _ => {}
+            }
             let rivals = GROUPS.iter().find(|g| g.contains(&f));
             out.retain(|(o, _)| *o != f && !rivals.is_some_and(|g| g.contains(o)));
             out.push((f, *at));
@@ -168,6 +180,14 @@ pub fn standing(notes: &[(String, Ms, String, bool)]) -> Vec<(Finding, Ms)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_wound_that_stopped_does_not_hide_another() {
+        let say = |v: &[&str]| standing(&v.iter().enumerate().map(|(i, t)| (i.to_string(), i as Ms, t.to_string(), true)).collect::<Vec<_>>()).into_iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(say(&["Heavy bleeding: left leg", "Bleeding stopped: left leg"]), [BleedingStopped]);
+        assert_eq!(say(&["Heavy bleeding: groin", "Heavy bleeding: left leg", "Bleeding stopped: left leg"]), [Bleeding]);
+        assert_eq!(say(&["Heavy bleeding: groin", "Heavy bleeding: left leg", "Bleeding stopped"]), [BleedingStopped]);
+        assert_eq!(say(&["Heavy bleeding: groin", "Bleeding stopped: groin", "Bleeding again at recheck"]), [Bleeding]);
+    }
     #[test]
     fn notes_are_read_and_denials_are_not() {
         for (n, want) in [

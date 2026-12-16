@@ -600,11 +600,17 @@ async fn ai_answer(app: AppHandle, asked: String, choices: Vec<String>, said: St
 #[tauri::command]
 async fn ai_columns(app: AppHandle, cols: Vec<(usize, String, Vec<String>)>, taken: Vec<taccare_core::roster::Field>) -> Res<std::collections::BTreeMap<usize, taccare_core::roster::Field>> {
     later(move || {
-        if !can_think(&app) || cols.is_empty() {
-            return Ok(Default::default());
+        let (mut out, mut used) = (std::collections::BTreeMap::new(), taken);
+        for (i, head, values) in cols.iter().take(8) {
+            let Some((p, offered)) = taccare_core::ai::column_prompt(head, values, &used) else { continue };
+            if !can_think(&app) { break }
+            // A field is used once.
+            if let Some(f) = taccare_core::ai::column_read(&think(&app, When::Now, "", &p)?.map_err(say)?, &offered) {
+                used.push(f);
+                out.insert(*i, f);
+            }
         }
-        let a = think(&app, When::Now, "", &taccare_core::ai::columns_prompt(&cols))?.map_err(say)?;
-        Ok(taccare_core::ai::columns_read(&a, &cols, &taken))
+        Ok(out)
     })
     .await
 }

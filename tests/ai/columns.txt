@@ -1,0 +1,25 @@
+# heading | examples | field, or Other. Written before the first run, then used to choose the wording of the prompt.
+Bld Grp | O+; A- | Blood type
+ABO/Rh | B POS; O NEG | Blood type
+Surname | HOLLIS; BRANDT | Last name
+Family nm | OKAFOR; LIND | Last name
+Given | Casey; Drew | First name
+Gr | E5; O3 | Rank
+Title | SGT; SSG | Rank
+Cpny | B Co; HHC | Unit
+Element | 2nd Plt; 3rd Plt | Unit
+EDIPI | 0483920175; 0716254839 | DoD ID
+CAC no | 0295831746; 0638172954 | DoD ID
+M/F | M; F | Sex
+Drug rxn | PCN; Sulfa | Allergies
+Bad meds | none; codeine | Allergies
+Wgt | 185; 210 | Weight
+Mass kg | 82; 95 | Weight
+Branch | USMC; USN | Service
+Wpn | M4; M249 | Other
+Boots | 10.5; 9 | Other
+Cell | 555-0101; 555-0102 | Other
+NVG s/n | 44812; 44813 | Other
+Vehicle | HMMWV 2; MRAP 1 | Other
+Email | a@example.com; b@example.com | Other
+Bunk | 12; 14 | Other

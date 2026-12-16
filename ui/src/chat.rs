@@ -520,8 +520,11 @@ fn Thread() -> impl IntoView {
         v.split_off(v.len().saturating_sub(12))
     };
     let mine = move || { let cur = a.cur.get(); a.chat.turns.with(|t| t.iter().enumerate().filter(|(_, t)| Some(&t.0) == cur.as_ref()).map(|(n, t)| (n, t.1.clone())).collect::<Vec<_>>()) };
+    let blank = Memo::new(move |_| mine().is_empty() && old().is_empty());
+    // Not on an empty screen: moving it would take a button from under the finger.
     Effect::new(move |_| {
         a.chat.turns.track();
+        if blank.get_untracked() { return }
         spawn_local(async move { sleep(60).await; if let Some(e) = end.try_get_untracked().flatten() { e.scroll_into_view() } });
     });
     let send = move || { let t = typed.get_untracked(); if !t.trim().is_empty() { typed.set(String::new()); heard(a, &t, Method::Tap) } };
@@ -534,7 +537,7 @@ fn Thread() -> impl IntoView {
             </button>
             <p class="hint trial">"Training use only. No clinician has approved these steps yet."</p>
             {move || (begun.get().0).then(|| view! { <button class="link again" on:click=move |_| begin(a, true)>"Start again from the first step"</button> })}
-            {move || (mine().is_empty() && old().is_empty()).then(|| view! {
+            {move || blank.get().then(|| view! {
                 <div class="tries"><p>"Or ask about this casualty, or about TCCC"</p>
                     {["What do I do next?", "How are they doing?", "What has been done so far?", "When can a tourniquet come off?", "How do I seal a chest wound?"].map(|q| view! { <button on:click=move |_| heard(a, q, Method::Tap)>{q}</button> })}
                 </div>

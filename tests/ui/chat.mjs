@@ -18,6 +18,7 @@ try {
       const t = await p.locator(".step h2").innerText(); if (t === "That is everything for now.") break; seen.push(t); await inSight(t);
       if (["Where is it bleeding?", "Put a tourniquet on the left leg.", "Put the oxygen clip on a finger. What does it read?", "How bad is the pain, 0 to 10?"].includes(t)) { await shot("3-" + seen.length); await fits(t); }
       const names = await p.locator(".answers button").allInnerTexts(); const want = a[t] ?? ["No", "Done", "Keep going", "No clip", "None", "Skip", "No more"].find(x => names.includes(x)) ?? names[0];
+      if (t === "How fast do they need to leave?") assert.match(await p.locator(".walk").innerText(), /The card points to (Urgent|Priority): (?!bleeding not)/);
       for (const k of [want].flat()) await p.locator(".walk").getByRole("button", { name: k, exact: true }).click();
       await p.waitForFunction(([t, n]) => document.querySelector(".step h2")?.innerText !== t || document.querySelectorAll(".walk .steps").length === n, [t, 0]).catch(() => { throw new Error(`stuck at ${t}`); });
     }

@@ -123,9 +123,16 @@ pub fn RosterSheet() -> impl IntoView {
             Some((i, p)) => {
                 let keep = g[i].clone();
                 hints.set(BTreeMap::new());
-                if a.ai_now() && !p.unsure.is_empty() {
+                // Columns with no heading, and those whose heading the fixed rules do not know.
+                let odd: Vec<usize> = p.unsure.iter().map(|u| u.0).chain(p.header.iter().enumerate().filter(|(_, h)| !h.is_empty() && p.ignored.contains(h)).map(|x| x.0)).take(8).collect();
+                if a.ai_now() && !odd.is_empty() {
                     let taken: Vec<Field> = p.mapping.values().copied().collect();
-                    let cols: Vec<(usize, String, Vec<String>)> = p.unsure.iter().take(8).map(|(i, h)| (*i, p.header.get(*i).filter(|x| !x.is_empty()).unwrap_or(h).clone(), keep.1.iter().rev().filter_map(|r| r.get(*i)).filter(|v| !v.trim().is_empty() && Some(*v) != p.header.get(*i)).take(3).map(|v| v.chars().take(30).collect()).collect())).collect();
+                    let cell = |r: &Vec<String>, i: usize| r.get(i).map(|v| v.trim().to_string()).unwrap_or_default();
+                    let cols: Vec<(usize, String, Vec<String>)> = odd.into_iter().map(|i| {
+                        let head = p.header.get(i).cloned().unwrap_or_default();
+                        let v = keep.1.iter().rev().map(|r| cell(r, i)).filter(|v| !v.is_empty() && *v != head).take(3).map(|v| v.chars().take(30).collect()).collect();
+                        (i, head, v)
+                    }).collect();
                     spawn_local(async move { if let Ok(m) = call::<BTreeMap<usize, Field>>("ai_columns", json!({"cols": cols, "taken": taken})).await { let _ = hints.try_set(m); } });
                 }
                 grids.set_value(vec![keep]);

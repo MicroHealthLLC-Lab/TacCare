@@ -78,4 +78,4 @@ Tests: `crates/core/tests/walk.rs`, `crates/guide/tests/model.rs`, `tests/ui/cha
 
 1. **A clinician must approve the steps, their order and their wording** before this is used on anyone. The screen says so until then.
 2. Not tried on a real phone: speed, the phone's own voice, hands-free in noise, how often "Hey TacCare" misses or wakes by mistake, battery over an hour. The iPhone side is compiled, not tried.
-3. Supplement A (triage) is cited by the guidelines but is not in the PDF. There is no triage advice.
+3. Triage advice was added later from Supplement A. Its rules are in [AI.md](AI.md) and need the same clinical approval.

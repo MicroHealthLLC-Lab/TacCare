@@ -6,11 +6,11 @@ Checked 2026-12-15 against the publishers' own pages.
 
 | Job | Use | Licence |
 |---|---|---|
-| Photo description, odd roster layouts | **Gemma 4 E2B** (Google), about 2.5 GB | Apache 2.0 |
+| Photo description, findings in notes, unclear chat questions, ID cards and dog tags, roster columns | **Gemma 4 E2B** (Google), about 2.5 GB | Apache 2.0 |
 | Speech | **whisper-tiny.en** (OpenAI), 43 MB (`ggml-tiny.en-q8_0`) | Apache 2.0 |
 | Speech to fields | Rust parser, no model | Ours |
 | Finding the guideline passage for a question | **Snowflake arctic-embed-xs** (Snowflake), 23 MB | Apache 2.0 |
-| ID cards, dog tags, printed rosters | Barcode and the phone's own text recognition first | Part of the phone |
+| ID cards, dog tags, printed rosters | Barcode and the phone's own text recognition first, then Gemma if it is there | Part of the phone |
 
 Both models are US-made and neither licence has a revenue limit.
 
@@ -25,7 +25,7 @@ Both models are US-made and neither licence has a revenue limit.
 | Slower than the small Liquid model | Runs only in the background, after the photo is saved |
 | Heat and battery | Pauses when hot, below 20% battery, or when the app is in the background |
 
-**The fast path is unaffected.** Taps, dictation, ID scanning and roster search never use Gemma.
+**The fast path is unaffected.** Taps, dictation, next steps, barcode scans and record search never wait for Gemma. What each use scored is in [AI.md](AI.md).
 
 ## 3. Published Gemma 4 E2B speeds
 

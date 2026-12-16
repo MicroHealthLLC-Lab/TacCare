@@ -1,0 +1,22 @@
+# question | possible answers | what was said | number of the answer, 0 for none of them
+How do they respond? | Awake and alert; Only to voice; Only to pain; Not at all | he's chatting away fine | 1
+How do they respond? | Awake and alert; Only to voice; Only to pain; Not at all | opens his eyes when I shout at him | 2
+How do they respond? | Awake and alert; Only to voice; Only to pain; Not at all | just groans when I pinch him | 3
+How do they respond? | Awake and alert; Only to voice; Only to pain; Not at all | nothing, he's out cold | 4
+How do they respond? | Awake and alert; Only to voice; Only to pain; Not at all | hang on a second | 0
+Feel for a pulse at the wrist. | Strong; Weak; None | barely feel it | 2
+Feel for a pulse at the wrist. | Strong; Weak; None | banging away nicely | 1
+Feel for a pulse at the wrist. | Strong; Weak; None | I got nothing there | 3
+Feel for a pulse at the wrist. | Strong; Weak; None | my hands are freezing | 0
+Has the bleeding stopped? | Yes; No | still pumping out | 2
+Has the bleeding stopped? | Yes; No | dry as a bone | 1
+Has the bleeding stopped? | Yes; No | what did you say | 0
+Is the airway clear? | Clear; Blocked; Gurgling or snoring | he's talking to me | 1
+Is the airway clear? | Clear; Blocked; Gurgling or snoring | sounds like he's underwater | 3
+Where is it bleeding? | Left arm; Right arm; Left leg; Right leg; Groin, armpit or neck; Somewhere else | inner left thigh | 3
+Where is it bleeding? | Left arm; Right arm; Left leg; Right leg; Groin, armpit or neck; Somewhere else | right bicep | 2
+Where is it bleeding? | Left arm; Right arm; Left leg; Right leg; Groin, armpit or neck; Somewhere else | up by his crotch | 5
+Where is it bleeding? | Left arm; Right arm; Left leg; Right leg; Groin, armpit or neck; Somewhere else | one of his legs | 0
+What hurt them? | Gunshot; Explosion; Fall; Burn; Vehicle crash; Something else | stepped on a mine | 2
+What hurt them? | Gunshot; Explosion; Fall; Burn; Vehicle crash; Something else | sniper got him | 1
+What hurt them? | Gunshot; Explosion; Fall; Burn; Vehicle crash; Something else | truck flipped over | 5

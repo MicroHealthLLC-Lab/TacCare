@@ -182,6 +182,10 @@ struct W<'a> {
     a: &'a HashMap<String, (String, String)>,
     /// The card as it was when the walk began.
     card: &'a Card,
+    /// The card as it is now, for advice only. Which questions come never depends on it.
+    full: &'a dyn Fn() -> Card,
+    /// Where the bleeding being treated is, as the note about it says.
+    place: String,
     tier: u8,
     clock: &'a dyn Fn(Ms) -> String,
     now: Ms,
@@ -237,12 +241,19 @@ impl W<'_> {
         self.medic(format!("{id}.help"), "Keep pressing. Get a medic now.", "Do not let go of the pressure while you wait.", "Field Care 3b")?;
         Some(false)
     }
+    /// Only for the question on screen: answered ones are not written again.
+    fn was_bleeding(&self, id: &str) -> bool {
+        !self.a.contains_key(id) && crate::finding::standing(&(self.full)().notes).iter().any(|f| f.0 == crate::finding::Finding::Bleeding)
+    }
     fn stopped(&mut self, id: &str) -> Option<bool> {
-        self.yes(id, ask("Has the bleeding stopped?", "", "Field Care 3a").or("yes", "Yes, stopped", &["yes", "yeah", "yep", "stopped", "it stopped", "bleeding stopped", "has stopped", "affirmative"], vec![]).or("no", "No, still bleeding", &["no", "nope", "negative", "still bleeding", "not stopped", "hasn't stopped", "has not stopped", "didn't stop", "did not stop"], vec![]))
+        // Without this the card would go on saying that it bleeds.
+        let dry = vec![note(format!("Bleeding stopped: {}", self.place))];
+        self.yes(id, ask("Has the bleeding stopped?", "", "Field Care 3a").or("yes", "Yes, stopped", &["yes", "yeah", "yep", "stopped", "it stopped", "bleeding stopped", "has stopped", "affirmative"], dry).or("no", "No, still bleeding", &["no", "nope", "negative", "still bleeding", "not stopped", "hasn't stopped", "has not stopped", "didn't stop", "did not stop"], vec![]))
     }
     /// A tourniquet, a second one beside it, then packing.
     fn tourniquet(&mut self, id: &str, l: Limb) -> Option<()> {
         let w = l.words();
+        self.place = w.to_string();
         let on = vec![Body::Tq { limb: l, action: TqAction::Applied, kind: None }];
         if !self.act(format!("{id}.tq"), format!("Put a tourniquet on the {w}."), "On the skin, 2 to 3 inches above the bleeding. Tighten it until the bleeding stops.", "Field Care 3a", on.clone())? {
             return self.pack(id, w, vec![proc(Proc::WoundPacking), proc(Proc::DressingHemostatic)]).map(|_| ());
@@ -290,7 +301,7 @@ impl W<'_> {
             limbs.push(l);
             self.on.push(l);
             let title = format!("The card shows a tourniquet on the {} since {}. Has the bleeding stopped?", l.words(), (self.clock)(at));
-            if !self.yes(&id, ask(title, "", "Field Care 6a").yes(vec![Body::Tq { limb: l, action: TqAction::Reassessed, kind: None }]).no(vec![]))? {
+            if !self.yes(&id, ask(title, "", "Field Care 6a").yes([Body::Tq { limb: l, action: TqAction::Reassessed, kind: None }].into_iter().chain(self.was_bleeding(&id).then(|| note(format!("Bleeding stopped: {}", l.words())))).collect()).no(vec![]))? {
                 self.tourniquet(&id, l)?;
             }
         }
@@ -300,6 +311,7 @@ impl W<'_> {
                     v.push(l);
                 }
             }
+            self.place = l.words().to_string();
             if !self.stopped("m.fire")? {
                 self.tourniquet("m.fire", l)?;
             }
@@ -321,6 +333,7 @@ impl W<'_> {
                 q = q.or(k, *label, heard, vec![note(format!("Heavy bleeding: {}", label.to_lowercase()))]);
             }
             let at = self.q(format!("{id}.where"), q)?;
+            self.place = PLACES.iter().find(|p| p.0 == at).map_or(at.clone(), |p| p.1.to_lowercase());
             if let Some(l) = limb(&at) {
                 if !limbs.contains(&l) {
                     limbs.push(l);
@@ -593,7 +606,13 @@ impl W<'_> {
         self.q("z.pulse", ask("Count the pulse. How many in a minute?", "Count for 15 seconds and times it by 4.", "Field Care 19").number(Number::Pulse).or("none", "Skip", &["skip", "can't", "next"], vec![]))?;
         self.q("z.resp", ask("Count the breaths. How many in a minute?", "Count for 15 seconds and times it by 4.", "Field Care 19").number(Number::Resp).or("none", "Skip", &["skip", "can't", "next"], vec![]))?;
         if self.card.evac.is_none() {
-            let mut q = ask("How fast do they need to leave?", "Your call, or your leader's.", "Field Care 18b");
+            // The same rules as the next steps. Still the person's choice, so nothing is picked for them.
+            let points = (!self.a.contains_key("z.evac")).then(|| crate::advice::category(&(self.full)()).ok()).flatten();
+            let hint = match points {
+                Some(k) => format!("The card points to {}: {}. Your call, or your leader's.", k.value.label(), k.why.iter().take(2).cloned().collect::<Vec<_>>().join(", ")),
+                None => "Your call, or your leader's.".to_string(),
+            };
+            let mut q = ask("How fast do they need to leave?", &hint, "Field Care 18b");
             for (e, h) in [(Evac::Urgent, &["urgent"][..]), (Evac::UrgentSurgical, &["urgent surgical", "surgical"][..]), (Evac::Priority, &["priority"][..]), (Evac::Routine, &["routine"][..])] {
                 q = q.or(&format!("{e:?}"), e.label(), h, vec![Body::Evac { value: e }]);
             }
@@ -613,7 +632,7 @@ impl W<'_> {
             self.q(&id, p(Kind::End, "That is everything for now.", "Check them again every 5 to 10 minutes, and any time they change.", "Field Care 8f").or("again", "Check again", &["check again", "again", "recheck", "check", "start"], vec![]))?;
             self.step = Some(Step::M);
             let again = if limbs.is_empty() { "Any new bleeding?" } else { "Is any tourniquet or dressing bleeding?" };
-            if self.yes(format!("{id}.bleed"), ask(again, "Look at every one.", "Field Care 6e").yes(vec![note("Bleeding again at recheck")]).no(limbs.iter().map(|l| Body::Tq { limb: *l, action: TqAction::Reassessed, kind: None }).collect()))? {
+            if self.yes(format!("{id}.bleed"), ask(again, "Look at every one.", "Field Care 6e").yes(vec![note("Bleeding again at recheck")]).no(limbs.iter().map(|l| Body::Tq { limb: *l, action: TqAction::Reassessed, kind: None }).chain(self.was_bleeding(&format!("{id}.bleed")).then(|| note("Bleeding stopped"))).collect()))? {
                 self.act(format!("{id}.fix"), "Tighten the tourniquet, or add one beside it. Press on other wounds.", "Pack again with fresh gauze if it soaks through.", "Field Care 3", vec![])?;
                 self.medic(format!("{id}.bleedhelp"), "Tell a medic it is bleeding again.", "", "Field Care 6e")?;
             }
@@ -735,11 +754,13 @@ pub fn state(events: &[Event], role: &str, now: Ms, clock: &dyn Fn(Ms) -> String
     let Some(start) = live().filter(|e| matches!(&e.body, Body::Walk { ask, .. } if ask == START)).max_by_key(|e| e.recorded) else { return Walk::default() };
     let before: Vec<Event> = events.iter().take_while(|e| e.id != start.id).cloned().collect();
     let card = Card::build(&before);
+    // Built only where it is used: this runs on every tap.
+    let full = || Card::build(events);
     let a: HashMap<String, (String, String)> = events.iter().skip_while(|e| e.id != start.id).filter(|e| !dead.contains(e.id.as_str())).filter_map(|e| match &e.body {
         Body::Walk { ask, pick, .. } if ask != START => Some((ask.clone(), (pick.clone(), e.id.clone()))),
         _ => None,
     }).collect();
-    let mut w = W { a: &a, card: &card, tier: tier(role), clock, now, step: None, on: vec![], out: Walk { started: true, ..Default::default() } };
+    let mut w = W { a: &a, card: &card, full: &full, place: String::new(), tier: tier(role), clock, now, step: None, on: vec![], out: Walk { started: true, ..Default::default() } };
     let _ = w.script();
     w.out
 }

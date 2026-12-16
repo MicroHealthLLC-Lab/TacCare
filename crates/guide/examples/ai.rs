@@ -18,6 +18,11 @@ fn asks(q: &str) -> bool {
     let f = search(q);
     !(f.verdict() == Verdict::Answer && f.clear()) && f.verdict() != Verdict::NotMentioned
 }
+const COLS: &str = include_str!("../../../tests/ai/columns.txt");
+const SAID: &str = include_str!("../../../tests/ai/answers.txt");
+fn fields(t: &'static str) -> impl Iterator<Item = Vec<&'static str>> { t.lines().filter(|l| !l.starts_with('#')).map(|l| l.split(" | ").collect()) }
+fn cols() -> impl Iterator<Item = (&'static str, Vec<String>, &'static str)> { fields(COLS).map(|f| (f[0], f[1].split("; ").map(String::from).collect(), f[2])) }
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (how, what, file) = (a[0].as_str(), a[1].as_str(), &a[2]);
@@ -26,6 +31,8 @@ fn main() {
     let mut ask: Vec<(String, String)> = vec![];
     match what {
         "notes" => ask.extend(notes.iter().map(|n| (n.0.to_string(), ai::notes_prompt(n.0)))),
+        "cols" => ask.extend(cols().filter_map(|(h, v, _)| Some((h.to_string(), ai::column_prompt(h, &v, &[])?.0)))),
+        "said" => ask.extend(fields(SAID).map(|f| (format!("{} {}", f[0], f[2]), ai::answer_prompt(f[0], &f[1].split("; ").map(String::from).collect::<Vec<_>>(), f[2])))),
         "pick" => { let titles: Vec<String> = passages().iter().map(|p| p.contents()).collect(); for (s, t) in SETS.into_iter().filter(|s| s.0 == "unseen" || !file.contains("new")) { ask.extend(rows(t).iter().filter(|q| asks(q.0)).map(|q| (format!("{s}|{}", q.0), ai::pick_prompt(q.0, &titles, "")))) } }
         "about" => for (s, t) in SETS.into_iter().filter(|s| s.0 == "unseen" || !file.contains("new")) { ask.extend(rows(t).iter().filter(|q| asks(q.0)).map(|q| (format!("{s}|{}", q.0), ai::about_prompt(q.0)))) },
         _ => for (s, t) in SETS { ask.extend(rows(t).iter().filter(|q| q.1 != "-").filter_map(|q| { let p = search(q.0).hits[0].passage; let l = lines(p); (l.len() > 1 && q.1.split(", ").any(|w| w == p.section)).then(|| (format!("{s}|{}", q.0), ai::lines_prompt(q.0, p.title, &l))) })) },
@@ -38,6 +45,22 @@ fn main() {
     let said = read(file);
     let picked = if what == "about" { read(&file.replace("about", "pick")) } else { HashMap::new() };
     match what {
+        "cols" => {
+            let (mut right, mut wrong, mut missed) = (0, 0, 0);
+            for (h, v, want) in cols() {
+                let is = ai::column_prompt(h, &v, &[]).and_then(|(_, f)| ai::column_read(&said[h], &f)).map_or("Other", |f| f.label());
+                if is == want { right += 1 } else { if is == "Other" { missed += 1 } else { wrong += 1 } println!("{h}: {is}, should be {want}") }
+            }
+            println!("{right} right, {missed} left for the person, {wrong} wrong");
+        }
+        "said" => {
+            let (mut right, mut wrong, mut missed) = (0, 0, 0);
+            for f in fields(SAID) {
+                let is = ai::numbers(&said[&format!("{} {}", f[0], f[2])], f[1].split("; ").count()).first().copied().unwrap_or(0);
+                if is.to_string() == f[3] { right += 1 } else { if is == 0 { missed += 1 } else { wrong += 1 } println!("{} \"{}\": {is}, should be {}", f[0], f[2], f[3]) }
+            }
+            println!("{right} right, {missed} asked again, {wrong} wrong guesses");
+        }
         "notes" => {
             let (mut want, mut got, mut wrong, mut clean, mut none) = (0, 0, 0, 0, 0);
             for (n, w) in &notes {

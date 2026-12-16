@@ -11,7 +11,7 @@ fn read(text: &str, n: usize) -> Vec<String> {
     match n % 4 {
         1 => v = v.iter().map(|l| l.replace("O POS", "0 POS").replace('I', "1")).collect(),
         2 => { v.remove(v.len() / 2); }
-        3 => v = v.iter().map(|l| if l.contains("99999") { l.replacen("99999", "99 999", 1) } else { l.clone() }).collect(),
+        3 => v = v.iter().map(|l| if let Some(i) = l.find(" 0").or(l.starts_with('0').then_some(0)) { format!("{} {}", &l[..(i + 4).min(l.len())], &l[(i + 4).min(l.len())..]) } else { l.clone() }).collect(),
         _ => {}
     }
     v

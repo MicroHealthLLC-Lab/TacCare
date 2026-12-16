@@ -57,12 +57,14 @@ fn mrz(lines: &[String]) -> Option<Found> {
     Some(Found { identity: Identity { last: Some(last.replace('<', " ").trim().into()), first: (!first.is_empty()).then_some(first), sex, ..Default::default() }, strong: ok, source: "Passport".into() })
 }
 
-fn blood(line: &str) -> Option<String> {
+pub fn blood(line: &str) -> Option<String> {
     let u = line.to_uppercase().replace(['.', ','], " ");
     let t: Vec<&str> = u.split_whitespace().collect();
     for (i, w) in t.iter().enumerate() {
-        for abo in ["AB", "A", "B", "O"] {
+        // Text readers often see the letter O as a zero.
+        for abo in ["AB", "A", "B", "O", "0"] {
             if let Some(r) = w.strip_prefix(abo) {
+                let abo = if abo == "0" { "O" } else { abo };
                 let r = if r.is_empty() { t.get(i + 1).copied().unwrap_or("") } else { r };
                 match r {
                     "+" | "POS" | "POSITIVE" => return Some(format!("{abo}+")),
@@ -75,9 +77,23 @@ fn blood(line: &str) -> Option<String> {
     None
 }
 
+/// Two slips text readers make on names: a gap beside a hyphen, and 0 or 1 in a word for O or I.
+pub fn tidy(line: &str) -> String {
+    let mut l = line.to_string();
+    if l.contains(char::is_alphabetic) {
+        l = l.replace("- ", "-").replace(" -", "-");
+    }
+    l.split(' ').map(|w| {
+        let a = w.chars().filter(|c| c.is_alphabetic()).count();
+        let odd = w.chars().filter(|c| matches!(c, '0' | '1')).count();
+        if a >= 3 && odd > 0 && odd <= 2 && !w.contains(|c: char| ('2'..='9').contains(&c)) { w.replace('0', "O").replace('1', "I") } else { w.to_string() }
+    }).collect::<Vec<_>>().join(" ")
+}
+
 /// Text lines from a card or dog tag. Dog tags: name lines, then number, blood type,
 /// religion. Layouts differ by service, so each line is judged by its content.
 pub fn from_text(lines: &[String]) -> Option<Found> {
+    let lines: &[String] = &lines.iter().map(|l| if l.contains('<') { l.clone() } else { tidy(l) }).collect::<Vec<_>>();
     if let Some(f) = mrz(lines) {
         return Some(f);
     }
@@ -150,6 +166,12 @@ mod tests {
         assert_eq!((f.dod_id.as_deref(), f.blood.as_deref()), (Some("9999900001"), Some("O+")));
     }
 
+    #[test]
+    fn slips_of_the_text_reader() {
+        let f = from_text(&l("0STROM\nMORGAN\n0295831746\n0 POS")).unwrap().identity;
+        assert_eq!((f.last.as_deref(), f.first.as_deref(), f.blood.as_deref()), (Some("OSTROM"), Some("MORGAN"), Some("O+")));
+        assert!(blood("10 POS").is_none() && blood("0295831746").is_none());
+    }
     #[test]
     fn an_old_tag_never_keeps_the_full_number() {
         let f = from_text(&l("TEST-BAKER, CASEY\n000-00-2280\nA NEG")).unwrap();

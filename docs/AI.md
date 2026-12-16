@@ -45,7 +45,7 @@ Fixed limits: every AI answer is checked by code and dropped if it fails; a find
 | A6 | **On screen.** One line under the casualty's name on Card, Body and Talk; tap for the list. Not on the under-fire screen. "Not now" hides one. | UI | Browser tests, four layouts, light and dark |
 | A7 | **Who goes first.** Order of all casualties, with the suggested category where none was set | Rules | Tested |
 | G1 | **Read notes.** Leftover dictation and notes become findings and treatments to confirm, in quiet moments | Gemma | On a written test set of notes: no wrong side, no finding from a denied one ("no trouble breathing"), and most real findings found |
-| G2 | **Understand the question.** When search is not sure, Gemma picks the passage from the list of titles, or none | Gemma | Better than search alone on the test questions, and off-topic still refused |
+| G2 | **Understand the question.** When search is not sure, Gemma first says whether it is about a casualty at all, then picks passages from the list of titles. If it and the search name the same one, that is the answer. If not, the person is asked which was meant | Gemma | Better than search alone on the test questions, and off-topic still refused |
 | G3 | **Answer with the right lines.** Gemma points at the lines that answer; the guideline's own words are shown | Gemma | No worse than the present choice of lines on the test questions, otherwise stays off |
 | G4 | **"For this casualty."** Under an answer: what this card says about it, such as time since injury and whether TXA was given | Rules | Tested |
 | G5 | **Ask about the patient.** "How is he doing?", "Is he getting worse?", "What am I missing?", "What category?" | Rules | Tested |
@@ -77,3 +77,43 @@ Definitions are from Supplement A (Triage in TCCC), section 2. Examples are from
 Time goals in that handbook: Urgent within 2 hours, Priority 4, Routine 24.
 
 It does not call anyone expectant, and does not choose "Urgent Surgical": both are for a medic or commander.
+
+## 5. What was measured
+
+Gemma 4 E2B, the same file as on the phone, run on a desktop processor, 16 December 2026. "Unseen" sets were written after the method was settled. All of them were written by one author, so real medics will phrase things differently.
+
+| Use | Test | Result | Decision |
+|---|---|---|---|
+| Notes to findings (G1) | Unseen: 33 notes with something in them, 15 without | 33 of 33 found by the AI and the fixed words together, nothing wrong, nothing offered for the 15 | On |
+| Unclear questions (G2) | Unseen: 40 questions, 10 off-topic | Right passage put forward or offered: 26 of 40 with the AI, 19 without. 9 of 10 off-topic refused, as before. Put forward as the answer: 13 of 16 right, against 12 of 15 without | On, and what the AI finds alone is only ever offered as "which do you mean?" |
+| | Slangy set, 45 questions, used while choosing the method | 25 of 45 with the AI, 10 without | |
+| Picking the answer's lines (G3) | 204 question and passage pairs, read by hand where they differ | Better for "When do I do a cric?", worse for "I did the needle and he is not better", where it chose "Continue to re-assess!" | **Off.** It showed that headings could stand as the answer; that is fixed for everyone |
+| Cards and tags (I2) | 14 made-up cards and dog tags, each read with and without the phone's text reading | 100 of 106 fields right, 37 with the fixed rules. 4 wrong, all marked to check, none shown as certain. In the app on an Android emulator, with the phone's own text reading: 53 of 53, after two slips of the text reader found there were repaired | On |
+| Answers in the walk (G6) | 21 odd answers | 15 right, 2 asked again, 4 wrong guesses | On: every guess is put as "Did you mean?" and needs a yes |
+| Roster columns (G7) | 24 odd headings, also used while choosing the method | 23 right, 1 wrong. Asked all at once it was 7; now it is one column at a time, and code offers only the fields the values could be | On: each is put as a question and needs a yes |
+| Cost | Desktop processor | About 1 s for a short question, 5 s for picking a passage, 9 s for a card. On the emulator: 2 s, 16 s, 14 s, and 13 s more the first time to load | Never waited for; the plain answer is on screen first |
+
+Not shown by any of this: worn or curved metal tags, real ID cards, noise, and speed on a real phone.
+
+`crates/guide/examples/ai.rs` and `ids.rs` write the prompts and grade the answers, `tests/ai/run.py` asks the model, `tests/ai/ids.sh` draws the cards, and `tests/device/ai.mjs` runs it all in the app.
+
+## 6. Gap analysis
+
+What was built was held against the table in section 3 on 16 December 2026.
+
+| Gap found | What was done |
+|---|---|
+| A7: who goes first could only be asked in Chat | **Find a record** has a "Who goes first" order, with suggested categories marked as such |
+| G2: asking Gemma alone answered 36 of 116 off-topic questions | It first says whether the question is about a casualty, and it can only confirm or offer, never answer by itself |
+| G3: not better in every case | Left off, as the plan says. A heading can no longer stand as the answer |
+| G7: a column with an unfamiliar heading was set aside before the AI was asked | Those columns are asked about now |
+| G7: the first wording got 7 of 24 headings | Rewritten, 23 of 24 |
+| I2: the phone's text reader writes "0STROM" for OSTROM and "HOLLOWAY- PIKE", and two wrong names were not marked | Both slips are repaired before the rules read them, and names the AI has the wrong way round are put right and marked |
+| I2: half of a double name, or a blood type without POS or NEG | Double names are completed from the text; blood type is asked for with its sign |
+| S3: no test that every suggestion's source opens | Test added |
+| A3: the walk asked how fast they must leave without saying what the card points to | It says so now, and picks nothing |
+| The walk noted heavy bleeding and never noted that it had stopped, so the card kept asking for a tourniquet and pointed to Urgent | It records it, place by place: one wound that stopped does not hide another |
+| Chat moved its buttons just after opening, so about 1 tap in 14 was lost | Fixed, 40 of 40 |
+| G6, G7, G8: no test through the screens | Added to `tests/ui/ai.mjs` and `tests/device/ai.mjs` |
+
+Still open: approval of the rules by a clinician, real phones, real cards and metal tags, and questions and notes written by medics.

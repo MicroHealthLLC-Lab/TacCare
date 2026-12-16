@@ -7,7 +7,6 @@ use crate::model::Body;
 use crate::roster::Field;
 use crate::voice::{self, Need};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 
 /// Something a note seems to say. Not on the card until a person takes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -200,34 +199,65 @@ pub fn lines_prompt(question: &str, title: &str, lines: &[&str]) -> String {
 /// Which of the answers on screen a person meant.
 pub fn answer_prompt(asked: &str, choices: &[String], said: &str) -> String {
     let l: Vec<String> = choices.iter().enumerate().map(|(i, t)| format!("{}. {t}", i + 1)).collect();
-    format!("A medic was asked: {asked}\nThe possible answers:\n{}\nThe medic said: \"{}\"\nWhich answer is that? Reply with its number only. If it is not clearly one of them, reply 0.\nNUMBER:", l.join("\n"), said.replace('\n', " "))
+    format!("A medic was asked: {asked}\nThe possible answers:\n{}\nThe medic said: \"{}\"\nWhich answer is that? Reply with its number only. If it is about something else, or could be more than one of them, reply 0.\nNUMBER:", l.join("\n"), said.replace('\n', " "))
 }
 
-/// What unknown columns of a roster are. Only headings and two examples are shown to the AI.
-pub fn columns_prompt(cols: &[(usize, String, Vec<String>)]) -> String {
-    let f: Vec<&str> = Field::PICKABLE.iter().map(|f| f.label()).collect();
-    let l: Vec<String> = cols.iter().map(|(i, h, v)| format!("{}. heading \"{h}\", examples: {}", i + 1, v.join("; "))).collect();
-    format!("These are columns of a military unit roster. Say what each one is. Use only these names: {}, Other\nReply with one line for each column: its number, \" = \", the name. Use Other when you are not sure.\n\n{}\n", f.join(", "), l.join("\n"))
-}
-/// A field is used once, and never one that is already known.
-pub fn columns_read(answer: &str, cols: &[(usize, String, Vec<String>)], taken: &[Field]) -> BTreeMap<usize, Field> {
-    let mut out = BTreeMap::new();
-    for l in answer.lines() {
-        let Some((n, name)) = l.split_once('=') else { continue };
-        let Some(n) = n.trim().trim_end_matches('.').parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|n| cols.iter().any(|c| c.0 == *n)) else { continue };
-        let Some(f) = Field::PICKABLE.into_iter().find(|f| f.label().eq_ignore_ascii_case(name.trim().trim_end_matches('.'))) else { continue };
-        if !taken.contains(&f) && !out.values().any(|x| *x == f) {
-            out.insert(n, f);
-        }
+/// What one unknown column of a roster is. The AI sees its heading and a few values, and chooses
+/// from the fields those values could be. `None`: they could be nothing we keep.
+pub fn column_prompt(head: &str, values: &[String], taken: &[Field]) -> Option<(String, Vec<Field>)> {
+    let f: Vec<Field> = Field::PICKABLE.into_iter().filter(|f| !taken.contains(f) && fits(*f, values)).collect();
+    if f.is_empty() {
+        return None;
     }
-    out
+    let l: Vec<String> = f.iter().enumerate().map(|(i, f)| format!("{}. {}", i + 1, match f {
+        Field::Name => "Full name, first and last together",
+        Field::Last => "Last name, the family name",
+        Field::First => "First name, the given name",
+        Field::Mi => "Middle initial",
+        Field::Rank => "Rank or pay grade",
+        Field::Service => "Branch of service",
+        Field::Unit => "Unit: company, platoon, squad or team",
+        Field::DodId => "DoD ID number, EDIPI",
+        Field::Ssn => "Last 4 of the social security number",
+        Field::Blood => "Blood type",
+        Field::Allergies => "Allergies or drug reactions",
+        Field::Weight => "Body weight",
+        Field::LowTiter => "Low titer O blood donor, yes or no",
+        Field::TiterDate => "Date of the blood titer test",
+        f => f.label(),
+    })).collect();
+    Some((format!("A column in a military unit roster has the heading \"{head}\" and values like: {}\nWhat is in that column?\n{}\n{}. Something else\nReply with one number only.\nNUMBER:", values.join("; "), l.join("\n"), f.len() + 1), f))
+}
+
+/// Whether the values in a column can be that field at all. The AI only names it.
+fn fits(f: Field, v: &[String]) -> bool {
+    let each = |t: &dyn Fn(&str) -> bool| !v.is_empty() && v.iter().all(|x| t(x.trim()));
+    let digits = |x: &str| x.chars().filter(char::is_ascii_digit).count();
+    let name = |x: &str| x.chars().filter(|c| c.is_alphabetic()).count() > 1 && x.chars().all(|c| c.is_alphabetic() || " -'.,".contains(c));
+    match f {
+        Field::Blood => each(&|x| crate::ident::blood(&x.to_uppercase()).is_some()),
+        Field::Mi => each(&|x| { let x = x.trim_end_matches('.'); x.chars().count() <= 2 && !x.is_empty() && x.chars().all(char::is_alphabetic) }),
+        Field::Sex => each(&|x| matches!(x.to_lowercase().as_str(), "m" | "f" | "male" | "female")),
+        Field::DodId => each(&|x| digits(x) == 10),
+        Field::Ssn => each(&|x| matches!(digits(x), 4 | 9) && !x.contains(char::is_alphabetic)),
+        Field::Service => each(&|x| { let x = x.to_uppercase(); ["ARMY", "USA", "NAVY", "USN", "MARINE", "USMC", "AIR FORCE", "USAF", "SPACE", "USSF", "COAST", "USCG", "CIV"].iter().any(|s| x.starts_with(s)) }),
+        Field::Weight => each(&|x| { let n: f32 = x.split(|c: char| !c.is_ascii_digit() && c != '.').next().unwrap_or("").parse().unwrap_or(0.0); (35.0..400.0).contains(&n) && !x.contains('/') }),
+        Field::LowTiter => each(&|x| matches!(x.to_lowercase().as_str(), "y" | "n" | "yes" | "no" | "x" | "lt" | "lto" | "lowo" | "low" | "high" | "pos" | "neg" | "true" | "false")),
+        Field::TiterDate => each(&|x| x.len() < 20 && digits(x) >= 4 && (x.contains(char::is_alphabetic) || x.split(|c: char| !c.is_ascii_digit()).count() >= 3) && x.starts_with(|c: char| c.is_ascii_digit())),
+        Field::Name | Field::Last | Field::First => each(&name),
+        Field::Rank => each(&|x| x.contains(char::is_alphabetic) && x.len() <= 24),
+        _ => each(&|x| x.contains(char::is_alphabetic)),
+    }
+}
+pub fn column_read(answer: &str, offered: &[Field]) -> Option<Field> {
+    numbers(answer, offered.len() + 1).first().and_then(|n| offered.get(n - 1)).copied()
 }
 
 /// What is asked about a photo of an ID card or dog tag. The phone's own text reading goes
 /// along, because it is better at digits and the AI is better at knowing what is what.
 pub fn id_prompt(read: &[String]) -> String {
     let r = read.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).take(40).collect::<Vec<_>>().join("\n").chars().take(900).collect::<String>();
-    format!("This photo shows an identity card or a military dog tag. Copy what is printed on it. Do not guess: use \"\" for anything that is not there or that you cannot read.\nA dog tag usually has the last name, then the first name and middle initial, then a 10 digit DoD ID number or a 9 digit social security number, then the blood type, then the religion. Religion is not a name.\n{}Answer with JSON only, in exactly this shape:\n{{\"last\":\"\",\"first\":\"\",\"middle\":\"\",\"rank\":\"\",\"service\":\"\",\"number\":\"\",\"blood\":\"\",\"allergies\":\"\",\"sex\":\"\"}}", if r.is_empty() { String::new() } else { format!("A text reader saw this, with mistakes:\n{r}\n") })
+    format!("This photo shows an identity card or a military dog tag. Copy what is printed on it. Do not guess: use \"\" for anything that is not there or that you cannot read.\nA dog tag usually has the last name, then the first name and middle initial, then a 10 digit DoD ID number or a 9 digit social security number, then the blood type with POS or NEG, then the religion. Religion is not a name. Keep both parts of a double name.\n{}Answer with JSON only, in exactly this shape:\n{{\"last\":\"\",\"first\":\"\",\"middle\":\"\",\"rank\":\"\",\"service\":\"\",\"number\":\"\",\"blood\":\"\",\"allergies\":\"\",\"sex\":\"\"}}", if r.is_empty() { String::new() } else { format!("A text reader saw this, with mistakes:\n{r}\n") })
 }
 
 /// An ID as read by the phone, by the AI, or by both.
@@ -248,27 +278,39 @@ pub struct IdRead {
 /// is plain. Anything else is kept but marked to check. A full social security number never
 /// leaves this function.
 pub fn id_read(answer: &str, text: &[String], rules: Option<&crate::ident::Found>) -> Option<IdRead> {
+    let text: Vec<String> = text.iter().map(|l| crate::ident::tidy(l)).collect();
     let v: serde_json::Value = serde_json::from_str(answer.get(answer.find('{')?..=answer.rfind('}')?)?).ok()?;
     let squash = |s: &str| s.to_uppercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
     let seen = squash(&text.concat());
     let get = |k: &str| v[k].as_str().map(str::trim).filter(|s| !s.is_empty() && s.len() < 60 && !matches!(s.to_lowercase().as_str(), "unknown" | "n/a" | "none" | "null" | "not visible")).map(str::to_uppercase);
     let mut out = IdRead { source: rules.map_or("Card or tag, read by the AI".into(), |r| r.source.clone()), strong: false, ai: true, ..Default::default() };
     let base = rules.map(|r| r.identity.clone()).unwrap_or_default();
+    // Whole printed words. "PIKE" in "HOLLOWAY-PIKE" is only part of one.
+    let words: Vec<String> = text.iter().flat_map(|l| l.split(|c: char| c.is_whitespace() || ",:;/".contains(c))).map(str::to_uppercase).filter(|w| !w.is_empty()).collect();
+    let full = |n: String| if n.contains('-') || words.contains(&n) { n } else { words.iter().find(|w| w.contains('-') && w.split('-').any(|p| p == n)).cloned().unwrap_or(n) };
+    let whole = |n: &str| n.split_whitespace().all(|p| words.iter().any(|w| squash(w) == squash(p)));
     let letters = |s: &String| s.chars().filter(|c| c.is_alphabetic()).count() * 10 >= s.len() * 7;
     // Stands for a value the text reading does not hold.
     const NEW: &str = "QQQQ";
+    let mut swapped = false;
     let mut take = |name: &str, ai: Option<String>, rule: Option<String>, trust_rule: bool| -> Option<String> {
         match (ai, rule) {
             (Some(a), Some(r)) if squash(&a) == squash(&r) => Some(r),
             (Some(a), Some(r)) => { out.check.push(name.into()); Some(if trust_rule { r } else { a }) }
-            (Some(a), None) => { if !seen.contains(&squash(&a)) { out.check.push(name.into()) } Some(a) }
+            (Some(a), None) => { if !seen.contains(&squash(&a)) || matches!(name, "last" | "first") && !whole(&a) { out.check.push(name.into()) } Some(a) }
             // The text rules found it and the AI did not: for a name that is often a heading.
             (None, Some(r)) => { if !trust_rule { out.check.push(name.into()) } Some(r) }
             (None, None) => None,
         }
     };
-    let last = take("last", get("last").filter(letters), base.last, false);
-    let first = take("first", get("first").filter(letters), base.first, false);
+    // A tag has no headings, so only the order says which name is which. The rules read in order.
+    let (mut ai_last, mut ai_first) = (get("last").filter(letters).map(|n| full(crate::ident::tidy(&n))), get("first").filter(letters));
+    if ai_last.is_some() && ai_first.is_some() && ai_last.as_ref().map(|s| squash(s)) == base.first.as_ref().map(|s| squash(s)) && ai_first.as_ref().map(|s| squash(s)) == base.last.as_ref().map(|s| squash(s)) {
+        std::mem::swap(&mut ai_last, &mut ai_first);
+        swapped = true;
+    }
+    let last = take("last", ai_last, base.last, false);
+    let first = take("first", ai_first, base.first, false);
     let d: String = get("number").unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
     let dod = take("dod_id", (d.len() == 10).then(|| d.clone()), base.dod_id, true);
     let four = if d.len() == 9 { let whole = seen.contains(&d); let f = d[5..].to_string(); match &base.last4 { Some(r) if *r == f => Some(f), Some(r) => { take("last4", Some(f), Some(r.clone()), true) } None => { if whole { Some(f) } else { take("last4", Some(NEW.into()), None, true); Some(f) } } } } else { base.last4 };
@@ -280,7 +322,11 @@ pub fn id_read(answer: &str, text: &[String], rules: Option<&crate::ident::Found
     let sex = base.sex.or_else(|| get("sex").and_then(|s| match s.chars().next() { Some('M') => Some("M".to_string()), Some('F') => Some("F".to_string()), _ => None }));
     let mi = get("middle").and_then(|m| m.chars().find(|c| c.is_alphabetic())).map(|c| c.to_string()).or(base.mi);
     out.identity = crate::model::Identity { last, first, mi, rank, service, sex, dod_id: dod, last4: four, blood, allergies, ..Default::default() };
-    out.check.dedup();
+    if swapped {
+        out.check.extend(["last".to_string(), "first".into()]);
+    }
+    let mut once = std::collections::HashSet::new();
+    out.check.retain(|c| once.insert(c.clone()));
     (out.identity.last.is_some() || out.identity.dod_id.is_some() || out.identity.last4.is_some()).then_some(out)
 }
 
@@ -319,11 +365,16 @@ mod tests {
         for a in ["0", "", "Entry 3 says to give 50 mg", "99", "0, 4"] { assert!(numbers(a, 50).is_empty(), "{a}"); }
     }
     #[test]
-    fn columns_come_from_the_list_once() {
-        let c = vec![(2, "Bld".to_string(), vec!["O+".to_string()]), (4, "Wpn".into(), vec!["M4".into()])];
-        let m = columns_read("3 = Blood type\n5 = Other\n9 = Sex\n5 = Blood type", &c, &[]);
-        assert_eq!(m.keys().copied().collect::<Vec<_>>(), [2]);
-        assert!(columns_read("3 = Blood type", &c, &[*m.get(&2).unwrap()]).is_empty());
+    fn a_column_is_only_what_its_values_can_be() {
+        let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (p, f) = column_prompt("Bld Grp", &v(&["O+", "A-"]), &[]).unwrap();
+        assert!(f.contains(&Field::Blood) && !f.contains(&Field::Mi) && !f.contains(&Field::Last) && !f.contains(&Field::DodId), "{f:?}");
+        let n = f.iter().position(|x| *x == Field::Blood).unwrap() + 1;
+        assert!(p.contains(&format!("{n}. Blood type")));
+        assert_eq!(column_read(&n.to_string(), &f), Some(Field::Blood));
+        assert_eq!(column_read(&(f.len() + 1).to_string(), &f), None);
+        assert!(!column_prompt("Bld Grp", &v(&["O+"]), &[Field::Blood]).unwrap().1.contains(&Field::Blood));
+        assert!(column_prompt("Empty", &[], &[]).is_none());
     }
     #[test]
     fn an_id_is_put_together_from_both_readings() {
@@ -343,6 +394,18 @@ mod tests {
         let r = id_read("{\"last\":\"TEST-BAKER\",\"number\":\"000-00-2280\",\"allergies\":\"SULFA\"}", &t("TEST-BAKER"), None).unwrap();
         assert_eq!((r.identity.last4.as_deref(), r.identity.allergies.as_deref()), (Some("2280"), None));
         assert!(!serde_json::to_string(&r).unwrap().contains("00000"));
+        // A double name is kept whole, and half of one is not a first name.
+        let r = id_read("{\"last\":\"PIKE\",\"first\":\"HOLLOWAY\",\"number\":\"\"}", &t("ID CARD 4\nName HOLLOWAY-PIKE"), None).unwrap();
+        assert_eq!(r.identity.last.as_deref(), Some("HOLLOWAY-PIKE"));
+        assert!(r.check.contains(&"first".to_string()) && !r.check.contains(&"last".to_string()), "{:?}", r.check);
+        // As one phone read it: a zero for the O, and a gap after the hyphen.
+        let text = t("0STROM\nMORGAN\n0295831746 USMC\nAB POS");
+        let r = id_read("{\"last\":\"MORGAN\",\"first\":\"OSTROM\",\"number\":\"0295831746\"}", &text, crate::ident::from_text(&text).as_ref()).unwrap();
+        assert_eq!((r.identity.last.as_deref(), r.identity.first.as_deref()), (Some("OSTROM"), Some("MORGAN")));
+        assert!(r.check.contains(&"last".to_string()) && r.check.contains(&"first".to_string()));
+        let text = t("HOLLOWAY- PIKE\nJORDAN R\n0483920175");
+        let r = id_read("{\"last\":\"HOLLOWAY- PIKE\",\"first\":\"JORDAN\"}", &text, crate::ident::from_text(&text).as_ref()).unwrap();
+        assert_eq!(r.identity.last.as_deref(), Some("HOLLOWAY-PIKE"));
         assert!(id_read("I cannot read this.", &[], None).is_none());
     }
 }

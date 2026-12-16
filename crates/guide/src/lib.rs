@@ -287,7 +287,9 @@ pub fn lead(q: &str, p: &Passage) -> String {
     let want: HashSet<String> = words(q).into_iter().filter(|w| !lex().plain.contains(w)).collect();
     let lines = lines(p);
     let mut best = (f32::MIN, None);
-    for (i, l) in lines.iter().enumerate().filter(|(_, l)| l.split_whitespace().count() > 3 && !l.contains("(same as") && !(l.ends_with(':') && l.split_whitespace().count() < 7)) {
+    // "d. Tranexamic Acid (TXA)" names the subject and answers nothing.
+    let heading = |l: &str| l.split_whitespace().count() < 7 && l.as_bytes().get(1) == Some(&b'.') && l.as_bytes()[0].is_ascii_lowercase() && !l.ends_with(['.', '!', ':', ',', ';']);
+    for (i, l) in lines.iter().enumerate().filter(|(_, l)| l.split_whitespace().count() > 3 && !heading(l) && !l.contains("(same as") && !(l.ends_with(':') && l.split_whitespace().count() < 7)) {
         let d: f32 = embed::passage(&format!("{}: {l}", p.title)).iter().zip(&v).map(|(a, b)| a * b).sum();
         let has: HashSet<String> = words(l).into_iter().collect();
         let s = d + 0.12 * want.intersection(&has).count() as f32 / want.len().max(1) as f32;

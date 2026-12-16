@@ -23,6 +23,7 @@ jobs:
         working-directory: ui
       - run: mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install playwright && npx playwright install --with-deps --only-shell chromium
       - run: PW_HOME="$RUNNER_TEMP/pw" node tests/ui/flow.mjs
+      - run: PW_HOME="$RUNNER_TEMP/pw" node tests/ui/ai.mjs
   sync:
     runs-on: ubuntu-latest
     services:

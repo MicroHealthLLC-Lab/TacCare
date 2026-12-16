@@ -243,3 +243,11 @@ fn numbers_as_whisper_writes_them() {
     assert_eq!(walk::hear(&p(walk::Number::Spo2), "Seven. Eight."), walk::Heard::Pick("78".into()));
     assert_eq!(walk::hear(&p(walk::Number::Pain), "Seventy."), walk::Heard::Other);
 }
+
+#[test]
+fn the_walk_says_which_category_the_card_points_to() {
+    let mut w = Run::new("cls", vec![]);
+    w.go(&[("m1", "yes"), ("m1.where", "LLeg"), ("m1.tqok", "yes"), ("avpu", "A"), ("radial", "strong"), ("mech", "Gsw"), ("a.clear", "yes"), ("p.pain", "6")], "z.evac");
+    let more = w.prompt().more;
+    assert!(more.contains("The card points to Priority: a tourniquet is on"), "{more}");
+}

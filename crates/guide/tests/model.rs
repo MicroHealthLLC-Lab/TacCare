@@ -11,7 +11,7 @@ fn the_published_examples_come_out_the_same() {
     }
 }
 
-use taccare_guide::{cited, index_is_current, passages, search, Verdict};
+use taccare_guide::{lead, cited, index_is_current, passages, search, Verdict};
 
 #[test]
 fn the_vectors_belong_to_this_text() {
@@ -111,5 +111,13 @@ fn triage_questions_find_the_supplement() {
     for (q, want) in [("What does urgent mean for evacuation?", "A2"), ("Who do I evacuate first?", "A2"), ("What is the difference between priority and routine?", "A2"), ("How do I triage several casualties?", "A1"), ("How often do I check the evacuation category again?", "A3-5")] {
         let f = search(q);
         assert!(f.verdict() == Verdict::Answer && f.hits.iter().take(3).any(|h| h.passage.section == want), "{q}: {:?}", f.hits.iter().take(3).map(|h| h.passage.section).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_heading_is_never_the_answer() {
+    for (q, want) in [("How much TXA do I give?", "2 gm"), ("When is it too late for TXA?", "3 hours"), ("I did the needle and he is not better", "second NDC")] {
+        let l = lead(q, search(q).hits[0].passage);
+        assert!(l.contains(want), "{q}: {l}");
     }
 }

@@ -380,7 +380,22 @@ Dog-tag layouts differ by service and era. Parsing rules need real samples of ea
 | PIC-8 | Models arrive with managed deployment or over Wi-Fi before the mission, checksum-verified. The app is fully usable without them. |
 | PIC-9 | Photo AI can be turned off by the user or by policy. |
 | PIC-10 | The model is Gemma 4 E2B, targeted at every supported phone. Any that prove unable to run it keep every other feature, including photos, without AI descriptions. The app checks at setup and says so. |
-| PIC-11 | When idle, Gemma may re-read dictation that fell into Notes and offer amber suggestions. It never holds up Talk mode. |
+| PIC-11 | When idle, Gemma re-reads dictation that fell into Notes and offers findings and treatments. They are held beside the card until a person takes them. It never holds up Talk mode. |
+
+### The AI and the advice beyond photos
+
+Full plan, rules and test results: [AI.md](AI.md).
+
+| ID | Requirement |
+|---|---|
+| ADV-1 | From the card, the app says what TCCC calls for next, most urgent first, with the reason and the guideline section. One tap records it. Written rules decide this, not the AI. |
+| ADV-2 | It suggests Urgent, Priority or Routine with reasons, says what is missing when it cannot, and speaks up again if the casualty gets worse. It never suggests expectant. |
+| ADV-3 | Nothing changes the card or the category without a tap. Anything above the person's role says to get a medic. |
+| ADV-4 | Advice is the same with and without the AI download. What the AI finds in notes and photos counts once a person has confirmed it. |
+| IDP-1 | An ID card or dog tag is photographed in a frame of its own shape. A barcode in the picture is read first, then its text, then Gemma reads the picture. |
+| IDP-2 | A value that only one reader saw, or on which they differ, is marked to check. A full social security number is never kept. |
+| IDP-3 | The scan is compared with every record and the roster on the phone: open the one that matches, list them all if there are several, or add the person. |
+| FND-1 | Any record on the phone, open or closed, can be found by name, number, unit, injury or treatment, typed or spoken, within two taps. |
 
 ## 8. Timers
 
@@ -592,7 +607,7 @@ The error targets are proposals for clinical review, not published standards.
 
 ## 17. Out of scope for version 1
 
-Treatment recommendations, automatic triage category, always-on listening, live video analysis, vital-sign monitor connections, the 9-line MEDEVAC form, the canine card, and prolonged casualty care flowsheets. The 9-line and monitor connections are the strongest candidates for version 2.
+Setting the evacuation category without a person, AI-written care instructions, always-on listening outside hands-free chat, live video analysis, vital-sign monitor connections, the 9-line MEDEVAC form, the canine card, and prolonged casualty care flowsheets. The 9-line and monitor connections are the strongest candidates for version 2.
 
 ## 18. Sources
 
