@@ -1,0 +1,5 @@
+services:
+  taccare:
+    build: .
+    ports:
+      - "8471:8471"
