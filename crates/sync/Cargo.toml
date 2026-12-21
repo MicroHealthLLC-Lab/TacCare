@@ -13,7 +13,7 @@ taccare-core = { path = "../core" }
 taccare-store = { path = "../store" }
 ureq = { version = "3", default-features = false, features = ["rustls", "json", "gzip"] }
 serde_json = "1"
-base64 = "0.22"
+base64 = "0.23"
 sha2 = "0.10"
 # The copy ureq uses, to recognise its certificate errors.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
