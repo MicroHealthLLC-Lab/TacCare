@@ -3354,7 +3354,7 @@ dependencies = [
  "csv",
  "miniz_oxide 0.8.9",
  "qrcodegen",
- "quick-xml 0.38.4",
+ "quick-xml 0.42.0",
  "serde",
  "serde_json",
  "zip 5.1.1",
