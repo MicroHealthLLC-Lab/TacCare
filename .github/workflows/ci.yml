@@ -8,7 +8,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup target add wasm32-unknown-unknown
       - run: scripts/check-commands.sh
       - run: cargo test --workspace --locked
@@ -16,7 +16,7 @@ jobs:
   screens:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup target add wasm32-unknown-unknown
       - run: curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar xz -C /usr/local/bin
       - run: trunk build --release
@@ -33,6 +33,6 @@ jobs:
         env:
           hapi.fhir.fhir_version: R4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: for i in $(seq 90); do curl -sf http://localhost:8474/fhir/metadata -o /dev/null && exit 0; sleep 2; done; exit 1
       - run: FHIR_URL=http://localhost:8474/fhir cargo test -p taccare-sync --locked
