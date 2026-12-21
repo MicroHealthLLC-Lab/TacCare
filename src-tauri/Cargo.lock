@@ -3410,7 +3410,7 @@ dependencies = [
  "base64 0.22.1",
  "rustls",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "taccare-core",
  "taccare-store",
  "ureq",
