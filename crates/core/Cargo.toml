@@ -22,5 +22,5 @@ calamine = { version = "0.31", features = ["chrono"], optional = true }
 zip = { version = "5", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.38", optional = true }
 miniz_oxide = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 qrcodegen = "1.8"
