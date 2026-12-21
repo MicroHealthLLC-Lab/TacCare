@@ -2,6 +2,8 @@
 name = "taccare-guide"
 version = "0.1.0"
 edition = "2021"
+license = "Apache-2.0"
+authors = ["MicroHealth LLC"]
 description = "The TCCC Guidelines as searchable passages, with their vectors, and the small model that turns a question into one."
 
 [dependencies]

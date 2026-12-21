@@ -1,5 +1,4 @@
-# Every push to main becomes a release with the Android APK attached, the way TueriTerm and
-# TueriDev do it.
+# Every push to main becomes a release with the Android APK attached.
 #
 # Version: MAJOR.MINOR from src-tauri/tauri.conf.json, the patch one above the highest tag.
 # Signing: with ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and

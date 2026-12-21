@@ -1,0 +1,21 @@
+TacCare
+Copyright 2025-2026 MicroHealth LLC
+
+This product was created by MicroHealth LLC (https://microhealthllc.com) and is
+licensed under the Apache License, Version 2.0. Anyone who redistributes it, or a
+work derived from it, must keep this NOTICE file and the credit to MicroHealth LLC,
+as section 4(d) of the license requires.
+
+This product includes third-party material under its own terms:
+
+- Snowflake arctic-embed-xs model weights (crates/guide/data/embed.bin),
+  Apache License 2.0, Copyright Snowflake Inc.
+- LiteRT-LM C headers (plugin/ios/CLiteRTLM), Apache License 2.0,
+  Copyright Google LLC. See plugin/ios/CLiteRTLM/LICENSE.
+- B612 font, Eclipse Public License 2.0. See ui/public/fonts/B612-LICENSE.txt.
+- Barlow font, SIL Open Font License 1.1. See ui/public/fonts/Barlow-LICENSE.txt.
+- DD Form 1380 and its instructions, and the TCCC Guidelines (docs/sources),
+  published by the US Department of Defense.
+
+Models downloaded at build time or in the app (OpenAI whisper, Google Gemma) are
+not part of this repository and come with their own licenses: see docs/MODELS.md.

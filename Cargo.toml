@@ -7,7 +7,9 @@ exclude = ["ui", "src-tauri"]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.90"
-license = "LicenseRef-MicroHealth-Proprietary"
+license = "Apache-2.0"
+authors = ["MicroHealth LLC"]
+repository = "https://github.com/MicroHealthLLC-Lab/TacCare"
 publish = false
 
 [profile.release]
